@@ -5,9 +5,12 @@ import { defineConfig, devices } from "@playwright/test";
 // out of `npm run test:e2e`: it is a measurement over thousands of equations,
 // not a behaviour test. Run with `npm run benchmark:latex`.
 //
-// ITO_CHROMIUM_PATH points Playwright at an already-installed Chromium when the
-// pinned browser build is not available (for example in a cloud sandbox).
-const executablePath = process.env.ITO_CHROMIUM_PATH;
+// PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH points Playwright at an already-installed
+// Chromium when the pinned browser build is not available (for example in a
+// cloud sandbox), as in playwright.config.ts. ITO_CHROMIUM_PATH is kept as an
+// alias for existing scripts.
+const executablePath =
+  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ?? process.env.ITO_CHROMIUM_PATH;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -21,7 +24,7 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:4173",
     trace: "off",
-    ...(executablePath ? { launchOptions: { executablePath } } : {}),
+    ...(executablePath ? { launchOptions: { executablePath, args: ["--no-sandbox"] } } : {}),
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

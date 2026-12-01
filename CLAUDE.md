@@ -33,10 +33,11 @@ unless asked.
 ## Environment notes
 
 - Do not run `npx playwright install` in the cloud sandbox. The browser is at
-  `/opt/pw-browsers/chromium`. Playwright ignores
-  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` until RU-0.2 makes `playwright.config.ts`
-  read it; until then run e2e through a wrapper config that spreads the base config
-  and sets `launchOptions: { executablePath, args: ['--no-sandbox'] }` (plan 3.1).
+  `/opt/pw-browsers/chromium`. Export
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium` before running
+  e2e; both Playwright configs then launch it with `--no-sandbox` (STAB-1 / RU-0.2).
+  The benchmark config also accepts `ITO_CHROMIUM_PATH` as an alias. Unset, the
+  pinned browser is used, as in GitHub CI.
 - Known-red e2e baseline (2026-11-16): 6 map/hub specs fail, also in PR #19's CI
   (plan 1.1, RU-0.5). Gate on "no new failures".
 - Checks: `npm run typecheck`, `npx vitest run`.

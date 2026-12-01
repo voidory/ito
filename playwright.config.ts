@@ -3,6 +3,13 @@ import { defineConfig, devices } from "@playwright/test";
 // Playwright drives a REAL chromium browser against the production build served
 // by `vite preview`. Per spec section 24, this is runtime validation and is NOT
 // a substitute that type/syntax checks can satisfy.
+//
+// PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH points Playwright at an already-installed
+// Chromium when the pinned browser build is not available (for example a cloud
+// sandbox, where it is /opt/pw-browsers/chromium and the download host is
+// blocked). Unset, nothing changes: CI installs the pinned browser itself.
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -12,6 +19,7 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:4173",
     trace: "on-first-retry",
+    ...(executablePath ? { launchOptions: { executablePath, args: ["--no-sandbox"] } } : {}),
   },
   projects: [
     {
