@@ -1118,8 +1118,10 @@ Append `date, item, what changed, why`.
   basin, or no visible member; `isCategoryDrawnFromBasin` in
   `src/network/basin.ts`). The long-term model is review decision D3, still open.
 - **2026-12-01, STAB (A4)** Website snapshots render in a sandboxed,
-  CSP-locked `srcdoc` iframe with no scripts and no network, so remote images
-  in saved pages no longer load (consistent with D11).
+  CSP-locked `srcdoc` iframe with no scripts and no network while rendering,
+  so remote images in saved pages no longer load (consistent with D11). Known
+  gap: clicking a snapshot link with explicit `target="_self"` loads the live
+  page in the frame (open question for the owner).
 - **2026-12-01, STAB baseline correction** The six red e2e were treated as a
   PR #19 regression with one root cause: HTML panels rendered inside `<svg>`
   (SVG namespace, 0x0, no button semantics). That is right for
@@ -1150,7 +1152,9 @@ Append `date, item, what changed, why`.
   on a local `node:http` server, because `page.on("request")` does not see a
   sandboxed `srcdoc` frame's requests.
 - **2026-12-01, STAB-5** The handoff asks for an e2e step but lists no spec;
-  the lead granted the new `e2e/storage-persistence.spec.ts`. The Library calls
+  the lead granted the new `e2e/storage-persistence.spec.ts`. STAB-5 also added
+  a render test outside its list, `src/app/backupExportModal.persistence.render.test.ts`
+  (test-only, new file). The Library calls
   `requestPersistentStorageOncePerSession()`, a session guard around the
   specified `requestPersistentStorage()`. The status line reuses the existing
   `ito-ctx-section-label` class (no theme file in scope). The spec imports

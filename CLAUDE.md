@@ -36,7 +36,8 @@ RD-19 still holds: the map/Nodes view is not touched while its redesign is
 pending. The one exception (STAB, owner assumption A2, 2026-12-01): STAB-2 may
 change `src/app/NodesCanvas.tsx` and `src/app/network.css`, and STAB-3 the two
 membership functions in `src/app/workbench.ts` (`syncNodeBasinMembership`,
-`placeNodeInSubjects`), only as `docs/plan/STAB-handoff.md` specifies. It does
+`placeNodeInSubjects`) plus one shared helper in `src/network/basin.ts` and its
+use in `src/network/scene.ts`, only as `docs/plan/STAB-handoff.md` specifies. It does
 not extend to other work. A drag changes a category's members only when the
 category is drawn from its basin (interim rule A3; the long-term model is open
 as review decision D3).

@@ -180,8 +180,10 @@ bundle.
 Saved website snapshots are untrusted HTML. `SourcePane` renders them in
 `<iframe data-testid="website-snapshot" sandbox="" srcdoc=…>` whose document
 starts with a CSP meta (`default-src 'none'; img-src data:; style-src
-'unsafe-inline'; font-src data:`): no scripts, opaque origin, no network, so
-remote images in saved pages do not load (D11: the live URL is never fetched).
+'unsafe-inline'; font-src data:`): no scripts, opaque origin, and no network
+while rendering, so remote images in saved pages do not load (D11). Known gap: a
+snapshot link with an explicit `target="_self"` still navigates the frame to the
+live page when the user clicks it (CSP does not restrict navigation).
 The regex cleaners (`sanitizeSnapshotBytes` in `workbench.ts`,
 `sanitizeSnapshotHtml` in `reader/overlayShared.ts`) are cosmetic, **not** a
 security boundary; the import-time one shapes the stored bytes and
