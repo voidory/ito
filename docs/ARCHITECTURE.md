@@ -14,7 +14,8 @@
 > - a cross-cutting invariant or a "gotcha" future work should know.
 >
 > Keep it concise and current — a stale architecture doc is worse than none.
-> Last reviewed: 2026-11-12 (PR #19, audit fixes P0–P6/P8).
+> Last reviewed: 2026-12-01 (STAB PR: snapshot sandbox, storage persistence,
+> map membership rule).
 
 ---
 
@@ -136,6 +137,14 @@ interface: `readBrain`/`writeBrain`, `readAsset`/`writeAsset`/`deleteAsset`,
 - If `indexedDB` is absent, startup throws an honest error — there is **no**
   in-memory fallback adapter in the shipped app (`InMemoryStorageAdapter` is
   test-only).
+- **Persistent storage (STAB-5).** The brain and the PDFs live only in
+  IndexedDB, which the browser may evict under storage pressure.
+  `src/storage/persistence.ts` wraps `navigator.storage.persist()`/`persisted()`
+  (never rejects; `"persistent" | "best-effort" | "unsupported"`). The Library's
+  PDF and folder import handlers ask once per page session, inside the user's
+  action; **never ask at startup** (Firefox shows a permission prompt). The
+  backup dialog only reads the state (`storage-persistence-status`). Imports
+  from the Reader header or a shell-level drop do not ask yet.
 
 ## 6. The data contract
 
@@ -166,6 +175,19 @@ fetches. The e2e webServer builds with `VITE_ITO_TEST_API=1`. **Do not import
 `testApi` statically from app code** — that would pull it back into the main
 bundle.
 
+### 8.1 Website snapshots are rendered in a sandbox (STAB-4)
+
+Saved website snapshots are untrusted HTML. `SourcePane` renders them in
+`<iframe data-testid="website-snapshot" sandbox="" srcdoc=…>` whose document
+starts with a CSP meta (`default-src 'none'; img-src data:; style-src
+'unsafe-inline'; font-src data:`): no scripts, opaque origin, no network, so
+remote images in saved pages do not load (D11: the live URL is never fetched).
+The regex cleaners (`sanitizeSnapshotBytes` in `workbench.ts`,
+`sanitizeSnapshotHtml` in `reader/overlayShared.ts`) are cosmetic, **not** a
+security boundary; the import-time one shapes the stored bytes and
+`versionHash`. The reader's highlighting and anchoring do not reach snapshot
+text (they never did: `onMouseUp` anchors only inside PDF pages). **Do not move snapshot HTML back into the main document.**
+
 ## 9. Styling
 
 Design tokens are CSS custom properties in `src/app/theme.css`
@@ -178,15 +200,28 @@ transitions under `[data-suppress-motion="true"]` / reduced-motion.
 
 - Scripts: `npm run dev`, `npm run build` (= `tsc --noEmit && vite build`),
   `npm run typecheck`, `npm test` (Vitest once), `npm run test:e2e` (Playwright).
-- Tests: ~170 unit specs (`src/**/*.test.ts`, jsdom, nothing mocked — they drive
-  the REAL Workbench + `InMemoryStorageAdapter`) and 18 Playwright e2e specs
-  (`e2e/*.spec.ts`, real Chromium against the production build).
+- Tests: ~120 unit test files (`src/**/*.test.ts`, jsdom, nothing mocked — they
+  drive the REAL Workbench + `InMemoryStorageAdapter`) and 21 Playwright e2e
+  spec files (`e2e/*.spec.ts`, real Chromium against the production build).
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` points both Playwright configs at a
+  provided Chromium (cloud sandboxes); unset, CI's pinned browser is used.
 - CI (`.github/workflows/ci.yml`): a `unit` job (typecheck + full Vitest + build)
   and an `e2e` job (Playwright chromium). Both must pass on PRs to `main`.
 
 > **e2e gotcha:** the library starts EMPTY (no auto-seed). Specs that need
 > documents must seed via `seedSampleLibrary(page)` in `e2e/helpers.ts` (clicks
 > the "Load Sample Workspace" CTA; idempotent).
+
+> **Map membership gotcha (STAB-3, interim rule A3).** A category is drawn
+> either from its basin (a stored basin, or no visible member) or as a hull
+> around its visible members (`buildScene` in `src/network/scene.ts`). Both
+> `buildScene` and `Workbench.syncNodeBasinMembership` decide this through the
+> one helper `isCategoryDrawnFromBasin` (`src/network/basin.ts`), so the drawn
+> shape and the tested shape cannot drift. A node drag adds or removes
+> membership **only** for categories drawn from their basin; hull-drawn
+> categories are left alone. `placeNodeInSubjects` returns `null` and changes
+> nothing when no point lies in every target basin. The long-term membership
+> model is open (review decision D3); do not widen the rule before it is decided.
 
 ## 11. Known debt / in-flight
 

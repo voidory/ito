@@ -68,6 +68,13 @@ in headless Chromium (marked **[run]**) or by reading code (marked **[read]**).
   102, 126 (map/hub selection). CI did not run e2e on `main` before PR #19
   (`m17-playtest.yml` ran one unit file, typecheck, build). The LaTeX benchmark
   is green on `main` (last 4 runs, 1.6-2.2 min each).
+- **[corrected 2026-12-01, STAB]** On `m22-stabilise-baseline` after STAB-1, 3, 4
+  and 5 (`2d5306e`): typecheck and build clean; Vitest 123 files, 1074 tests
+  pass; Playwright 111 tests, **105 pass, 6 fail, 0 flaky** (3.2 min, sandbox
+  Chromium via `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). The six are the same six.
+  STAB-2 (branch `m22-stab-2`, not merged, stopped on a handoff section 7
+  trigger) fixes the three `concept-network` ones; the three `m21-ui-ux` ones
+  have a different cause and are with the owner (deviation log, 2026-12-01).
 
 ### 1.2 What already works (do not regress)
 - Text selection, then Highlight/Underline from the selection toolbar, creates
@@ -232,6 +239,10 @@ benchmark's cost or noise becomes a problem. Original text follows.
   listed by `--list`.
 
 ### RU-0.5 Quarantine the known-red e2e specs (new, 2026-11-16)
+
+**[dropped 2026-12-01]** Superseded by STAB-2 (`docs/plan/STAB-handoff.md`):
+failing browser tests are fixed or reported, never quarantined. See the tracker
+and the deviation log. Original text follows.
 - The six failures listed in section 1.1 are map/hub interaction specs and
   pre-date this plan's work. For each: run with a trace (EVAL-1) and decide **fix
   test-side** or **`test.fixme` with a reason and a tracker note**. Do not touch
@@ -985,10 +996,10 @@ Update in the same commit as the work. Status: `todo` / `doing` / `done` /
 | Item | Finding | Status | Commit | Notes |
 |---|---|---|---|---|
 | RU-0.1 e2e baseline | | todo | | record counts here |
-| RU-0.2 Playwright browser env | | todo | | build FIRST; CLAUDE.md env var is inert until then |
+| RU-0.2 Playwright browser env | | done (STAB-1) | 592aa60 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` works in both configs |
 | RU-0.3 CI path filter | | optional | | benchmark ~2 min; low value |
 | RU-0.4 Tracker spec | | todo | | |
-| RU-0.5 Quarantine 6 red e2e | | todo | | EVAL-1; no map code changes |
+| RU-0.5 Quarantine 6 red e2e | | dropped (superseded by STAB-2) | | no quarantine; STAB-2 fixes 3, 3 `m21-ui-ux` open with owner |
 | RU-1.1 placeSurface | F3 | todo | | |
 | RU-1.2 useDismiss | F5 | todo | | |
 | RU-1.3 Toolbar layout | F3 | todo | | |
@@ -1020,6 +1031,10 @@ Update in the same commit as the work. Status: `todo` / `doing` / `done` /
 Baseline (merged `9b91ce3` + `b9115ae`, 2026-11-16): e2e 100 passed / 6 failed /
 0 skipped in 2.5 min (3 workers); Vitest 1040 passed (120 files); typecheck and
 build clean. RU-0.1 re-records this at the start of Phase 0.
+
+STAB baseline (`m22-stabilise-baseline` at `2d5306e`, 2026-12-01): e2e 111 tests,
+105 passed / 6 failed / 0 flaky; Vitest 1074 passed (123 files); typecheck and
+build clean. Section 1.1 has the detail.
 
 ## 11. Decision log, open questions, deviations
 
@@ -1090,6 +1105,57 @@ Append `date, item, what changed, why`.
 - **2026-11-16** RU-0.2/CLAUDE.md: env var inert until RU-0.2; RU-0.3 premise (30 min) false, demoted.
 - **2026-11-16** RU-1.1: two `clampFixedAnchor` copies; two self-measuring menus (RU-1.5).
 - **2026-11-16** Decision IDs renamed `D<n>` -> `RD-<n>` (collision with master spec).
+- **2026-12-01, STAB (A1)** PR #19 and the 16 November planning documents reach
+  `main` through `m22-stabilise-baseline` (planning branch + STAB packages), merged
+  with a merge commit so PR #19's hashes survive. Owner confirmed A1 to A4 on
+  2026-12-01.
+- **2026-12-01, STAB (A2)** Exception to RD-19 ("the map is not touched"):
+  STAB-2 may change `NodesCanvas.tsx` and `network.css`, and STAB-3 the two
+  membership functions in `workbench.ts`, only as the handoff specifies. No
+  visual redesign.
+- **2026-12-01, STAB (A3)** Interim membership rule: a drag changes a
+  category's members only when that category is drawn from its basin (a stored
+  basin, or no visible member; `isCategoryDrawnFromBasin` in
+  `src/network/basin.ts`). The long-term model is review decision D3, still open.
+- **2026-12-01, STAB (A4)** Website snapshots render in a sandboxed,
+  CSP-locked `srcdoc` iframe with no scripts and no network, so remote images
+  in saved pages no longer load (consistent with D11).
+- **2026-12-01, STAB baseline correction** The six red e2e were treated as a
+  PR #19 regression with one root cause: HTML panels rendered inside `<svg>`
+  (SVG namespace, 0x0, no button semantics). That is right for
+  `concept-network.spec.ts` 200, 300 and 383, which STAB-2 fixes. It is wrong
+  for `m21-ui-ux.spec.ts` 61, 102 and 126 (added by PR #19, never green): they
+  click the centre of a `graph-node` `<g>`, whose box includes the invisible
+  `.graph-node-label` (`pointer-events: none`, unchanged since `main`), so the
+  point lands on the bare `<svg>` and the click times out. RU-0.5's inferred
+  cause was right for these. Fixing them needs a node hit-area change or a
+  change to the tests' click target, both outside STAB-2; STAB-2 stopped on
+  handoff section 7 and is not merged. Owner decision pending.
+- **2026-12-01, STAB process** This PR follows `docs/plan/STAB-handoff.md`, which
+  wins over `CLAUDE.md` and section 0 here for this PR only: commits are
+  prefixed `[STAB-n]` rather than `[RU-x.y]`; new tests are new spec and unit
+  files, not flipped `test.fixme`s (`e2e/reader-usability.spec.ts`, RU-0.4, does
+  not exist yet); the "no new failures" gate on a known-red list is replaced by
+  "fix or report, never quarantine".
+- **2026-12-01, STAB-3** `src/app/m13SpatialOntology.test.ts` gets one
+  type-only `!` at its `placeNodeInSubjects` call site (no assertion or runtime
+  change). The handoff listed the nullable return type but missed this caller.
+  `workbench.ts` also imports the shared helper (outside the two functions).
+- **2026-12-01, STAB-4** Beyond the specified frame: `<base target="_blank">` after
+  the CSP meta (a plain link click would otherwise load the live page in the
+  frame; as a popup, the sandbox blocks it); `editor.css` `:has()` rules let
+  the frame fill the pane only when a snapshot is shown; the
+  `sanitizeSnapshotBytes` comment in `workbench.ts` was applied by the lead,
+  since that file is outside STAB-4's list. The network assertion counts hits
+  on a local `node:http` server, because `page.on("request")` does not see a
+  sandboxed `srcdoc` frame's requests.
+- **2026-12-01, STAB-5** The handoff asks for an e2e step but lists no spec;
+  the lead granted the new `e2e/storage-persistence.spec.ts`. The Library calls
+  `requestPersistentStorageOncePerSession()`, a session guard around the
+  specified `requestPersistentStorage()`. The status line reuses the existing
+  `ito-ctx-section-label` class (no theme file in scope). The spec imports
+  `sample-math.pdf` second, because importing `sample-multicol.pdf` after
+  `sample-3page.pdf` merges into the existing row (open question for the owner).
 
 
 ---
@@ -1514,7 +1580,7 @@ Each row has a gate. No item starts while a gate it names is open.
 ### Decisions
 | ID | Decision | Blocks | Recommendation | Status |
 |---|---|---|---|---|
-| DEC-1 | PR #19: merge with 6 red e2e, fix tests first, or leave unmerged | baseline | Quarantine six (RU-0.5), then merge | open |
+| DEC-1 | PR #19: merge with 6 red e2e, fix tests first, or leave unmerged | baseline | Quarantine six (RU-0.5), then merge | **decided 2026-12-01: fix, then merge (STAB, A1)**; 3 of 6 fixed on `m22-stab-2`, 3 `m21-ui-ux` open with owner |
 | DEC-2 | Governance: corrections commit, then `docs/plan/` layout, review protocol, `RD-n` rename | all | Yes | **approved 2026-11-16** |
 | DEC-3 | Tabs now or after Phase 2 (Q8); unified documents-tabs-layout (Q9) | 3B, RU-7, Moves 1 and 4 | Decide after Phase 2; build only the seam now | open |
 | DEC-4 | Connector workspace opens: endpoint pages + connector page, cited papers, or both | Move 4 recipes | Prototype both; lean pages-first | open |
@@ -1530,7 +1596,7 @@ Each row has a gate. No item starts while a gate it names is open.
 ### Evaluations
 | ID | Establish | Trigger / method | Gates |
 |---|---|---|---|
-| EVAL-1 | Root cause of the 6 red e2e; can a user click a hub at the canvas edge | traced run | RU-0.5 |
+| EVAL-1 | Root cause of the 6 red e2e; can a user click a hub at the canvas edge. **Closed 2026-12-01**: two causes (deviation log); `e2e/map-overlay.spec.ts` (on `m22-stab-2`, not yet merged) asserts panels inside the canvas at two viewports | traced run | RU-0.5 |
 | EVAL-2 | Is e2e a required check; wall time (5.9 min with retries) | repo settings | DEC-1 |
 | EVAL-3 | Find: span-to-item mapping, index time/memory on 300 pages, scanned/RTL | chunk if >3 s or >50 MB | RU-2 |
 | EVAL-4 | Area drag: note marker vs second area; blank preview cause | repro | RU-4 |

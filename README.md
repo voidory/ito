@@ -4,9 +4,10 @@ Research PDF reader + source-local annotation + deliberate subject pages +
 concept network. Browser SPA with strict data/app separation behind a pluggable
 storage adapter.
 
-> M0 scaffold. The visible READY/ERROR state is a safeguard, not a substitute
-> for runtime tests (spec section 24). See `docs/PLAN.md` and
-> `docs/decisions/`.
+> Status: a working single-user research reader with annotation, subject pages,
+> a concept map and optional WebDAV sync, under active development. How it is
+> built: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). What is planned:
+> [`docs/plan/README.md`](docs/plan/README.md).
 
 ## Requirements
 

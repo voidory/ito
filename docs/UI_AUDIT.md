@@ -12,6 +12,9 @@ each with a concrete plan to fix. Items are ordered by severity.
 - **P1 — DONE**: CI now runs typecheck + full Vitest suite + build + Playwright e2e
   (was one unit file). Suite made green — 3 stale test files updated to the current
   empty-state Library design and the M20 selection-based hub UX (881/881 passing).
+  **[corrected 2026-12-01, STAB]** "green" held for Vitest only: the new e2e job
+  was red on PR #19 (6 map/hub tests). See `docs/plan/usability-plan.md` section
+  1.1 and its deviation log for causes and status.
 - **P2 — DONE**: `window.__ito` test API gated behind `testApiEnabled()` and loaded
   via dynamic `import()`, so it is code-split out of a normal `npm run build` and
   never installed in production. e2e opts in with `VITE_ITO_TEST_API=1`.
