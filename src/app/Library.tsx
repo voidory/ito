@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Source, SourceId } from "../model";
 import type { Workbench } from "./workbench";
 import { importPdfFiles } from "./pdfImport";
+import { requestPersistentStorageOncePerSession } from "../storage/persistence";
 
 /** Accepted snapshot file extensions for a website source (A15, D11). */
 const SNAPSHOT_ACCEPT = ".html,.htm,.md,.txt";
@@ -300,6 +301,11 @@ export function Library({
 
   const importFiles = async (files: FileList | null): Promise<void> => {
     if (!files || files.length === 0) return;
+    // STAB-5: ask the browser to keep Ito's data, inside the user's action and
+    // before the import is awaited. Fire and forget: at most once per session,
+    // never rejects, never delays the import. Never call it at startup
+    // (Firefox shows a permission prompt). The folder handlers do the same.
+    void requestPersistentStorageOncePerSession();
     const count = await importPdfFiles(wb, Array.from(files));
     if (count > 0) onImported?.();
   };
@@ -310,6 +316,8 @@ export function Library({
   // PDFs are imported under category "Inbox" (already-imported ones are skipped
   // via the identity engine), so re-scanning the folder creates 0 duplicates.
   const linkFolderInbox = async (): Promise<void> => {
+    // STAB-5: inside the click, before the directory picker is awaited.
+    void requestPersistentStorageOncePerSession();
     const picker = (window as unknown as {
       showDirectoryPicker?: () => Promise<{
         name: string;
@@ -344,6 +352,7 @@ export function Library({
 
   const ingestFolderInputFiles = async (files: FileList | null): Promise<void> => {
     if (!files || files.length === 0) return;
+    void requestPersistentStorageOncePerSession();
     const ids = await wb.ingestFolderPdfEntries(Array.from(files));
     if (ids.length > 0) onImported?.();
   };
