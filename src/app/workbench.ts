@@ -185,9 +185,16 @@ function deriveCaptureTitle(text: string): string {
 }
 
 /**
- * Sanitize a website snapshot's bytes at import time (A15, D11). Decodes as
- * UTF-8, strips script/style blocks, inline event handlers, and javascript:
- * URLs, then re-encodes. Pure + DOM-free so it runs in the headless workbench.
+ * Cosmetic clean-up of a website snapshot's bytes at import time (A15, D11).
+ * Decodes as UTF-8, strips script/style blocks, inline event handlers, and
+ * javascript: URLs, then re-encodes. Pure + DOM-free so it runs in the
+ * headless workbench. Its output is the stored bytes and feeds versionHash, so
+ * its behaviour must not change casually.
+ *
+ * This is NOT a security boundary: regexes cannot parse HTML, and payloads such
+ * as `<img/onerror=…>` pass straight through. STAB-4 (A4): the boundary is the
+ * sandboxed, CSP-locked iframe the snapshot renders in (SourcePane's
+ * website-snapshot block).
  */
 function sanitizeSnapshotBytes(bytes: Uint8Array): Uint8Array {
   const html = new TextDecoder().decode(bytes);
