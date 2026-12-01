@@ -1524,10 +1524,13 @@ export function SourcePane({
               an iframe, never in the app's document. The empty `sandbox`
               allows no scripts, no same-origin access, no forms, no popups and
               no top-level navigation. The CSP <meta> comes first in the frame's
-              document, so the frame loads nothing from the network (remote
+              document, so rendering loads nothing from the network (remote
               images in a saved page do not load; `data:` images and fonts do).
-              `<base target="_blank">` turns a link click into a popup, which
-              the sandbox blocks, so a click cannot load the live page either.
+              `<base target="_blank">` turns a plain link click into a popup,
+              which the sandbox blocks. A link with an explicit target="_self"
+              still navigates the frame to the live page when clicked (the CSP
+              does not restrict navigation); scripts stay off. Open question
+              for the owner (STAB PR); not covered by a test.
               sanitizeSnapshotHtml is cosmetic only; the frame is the security
               boundary. The frame fills the pane and scrolls itself (editor.css). */}
           {isWebsite && websiteHtml != null && (
