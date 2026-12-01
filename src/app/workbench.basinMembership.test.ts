@@ -17,7 +17,13 @@ import { describe, expect, it } from "vitest";
 import { InMemoryStorageAdapter } from "../test/InMemoryStorageAdapter";
 import { Workbench } from "./workbench";
 import type { CategoryId, PageId } from "../model";
-import { buildScene, pointInSubjectBasin, type SceneGraphInput } from "../network";
+import {
+  buildScene,
+  isCategoryDrawnFromBasin,
+  pointInSubjectBasin,
+  resolveBasin,
+  type SceneGraphInput,
+} from "../network";
 
 /** Map the live Workbench graph to the scene input, exactly as NodesCanvas does. */
 function sceneInput(wb: Workbench): SceneGraphInput {
@@ -151,5 +157,75 @@ describe("STAB-3 placeNodeInSubjects with basins that do not overlap", () => {
     expect(wb.rawData()).toEqual(snapshotBefore);
     expect(wb.rawData().presentation.nodePositions?.[node.id]).toEqual({ x: -500, y: 0 });
     expect(categoriesOf(wb, node.id)).toEqual([String(catA.id)]);
+  });
+});
+
+describe("STAB-3 isCategoryDrawnFromBasin is the inverse of the buildScene hull branch", () => {
+  it("agrees with every squircle's basin flag for stored-basin, empty, hull and all-hidden categories", async () => {
+    const wb = await Workbench.open(new InMemoryStorageAdapter());
+    const p = async (t: string): Promise<PageId> => (await wb.createSubjectPage(t)).id;
+
+    // Hull: visible members, no stored basin.
+    const hull = await wb.createCategory("Hull", "#4b5578", [await p("h1"), await p("h2")]);
+    // Stored basin with visible members.
+    const stored = await wb.createCategory("Stored", "#b5653f", [await p("s1"), await p("s2")]);
+    await wb.setSubjectBasin(stored.id, { x: 300, y: 300, rx: 120, ry: 90 });
+    // Empty: no members at all.
+    const empty = await wb.createCategory("Empty", "#5f8a5a");
+    // Every member hidden.
+    const hiddenA = await p("x1");
+    const hiddenB = await p("x2");
+    const allHidden = await wb.createCategory("AllHidden", "#8a5a7f", [hiddenA, hiddenB]);
+    await wb.hideNode(hiddenA);
+    await wb.hideNode(hiddenB);
+    // One visible member and one hidden member: still a hull.
+    const partlyHidden = await p("y2");
+    const mixed = await wb.createCategory("Mixed", "#7f7a5a", [await p("y1"), partlyHidden]);
+    await wb.hideNode(partlyHidden);
+
+    const scene = buildScene(sceneInput(wb));
+    const data = wb.rawData();
+    const pages = new Set<string>(data.pages.map((pg) => pg.id));
+    const hidden = new Set<string>(data.presentation.hiddenPageIds);
+    const visible = (id: string): boolean => pages.has(id) && !hidden.has(id);
+
+    const drawn: Record<string, boolean> = {};
+    for (const sq of scene.squircles) drawn[sq.categoryId] = sq.basin;
+    expect(drawn).toEqual({
+      [hull.id]: false,
+      [stored.id]: true,
+      [empty.id]: true,
+      [allHidden.id]: true,
+      [mixed.id]: false,
+    });
+    for (const cat of data.categories) {
+      expect(isCategoryDrawnFromBasin(cat.basin, cat.memberPageIds, visible)).toBe(drawn[cat.id]);
+      // The scene's own notion of a visible member: it has a scene position.
+      expect(
+        isCategoryDrawnFromBasin(cat.basin, cat.memberPageIds, (id) => scene.positions[id] != null),
+      ).toBe(drawn[cat.id]);
+    }
+  });
+
+  it("a category whose members are all hidden is drawn from its basin, so a drag can add to it", async () => {
+    const wb = await Workbench.open(new InMemoryStorageAdapter());
+    const hiddenMember = await wb.createSubjectPage("hidden member");
+    const cat = await wb.createCategory("Only", "#4b5578", [hiddenMember.id]);
+    await wb.hideNode(hiddenMember.id);
+    const node = await wb.createSubjectPage("Observation");
+
+    const data = wb.rawData();
+    const index = data.categories.findIndex((c) => c.id === cat.id);
+    const basin = resolveBasin(undefined, index, data.categories.length);
+
+    await wb.syncNodeBasinMembership(node.id, { x: basin.x, y: basin.y });
+    expect(categoriesOf(wb, node.id)).toEqual([String(cat.id)]);
+
+    // Once the visible node is a member, the category is drawn as a hull around
+    // it, so a later drag leaves its membership alone (interim rule A3).
+    const now = wb.rawData().categories.find((c) => c.id === cat.id)!;
+    expect(isCategoryDrawnFromBasin(now.basin, now.memberPageIds, (id) => id === node.id)).toBe(false);
+    await wb.syncNodeBasinMembership(node.id, { x: basin.x + basin.rx * 10, y: basin.y });
+    expect(categoriesOf(wb, node.id)).toEqual([String(cat.id)]);
   });
 });

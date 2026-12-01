@@ -95,6 +95,7 @@ import {
 } from "../pdf";
 import {
   deriveHubBlendColor,
+  isCategoryDrawnFromBasin,
   neighborhood as computeNeighborhood,
   pointInSubjectBasin,
   resolveBasin,
@@ -4056,18 +4057,34 @@ export class Workbench {
    * against real Subject basins; membership of a Subject's own Subject Page /
    * master page is never auto-mutated here (those are not Observation Nodes
    * resting in the territory).
+   *
+   * STAB-3 (interim rule A3; the long-term model is review decision D3): only
+   * categories DRAWN from their basin ({@link isCategoryDrawnFromBasin}: a
+   * stored basin, or no visible member) gain or lose members here. A category
+   * drawn as a hull around its visible members is left exactly as it is, since
+   * its basin is not the shape the user sees.
    */
   async syncNodeBasinMembership(
     pageId: PageId,
     pos: { x: number; y: number },
   ): Promise<void> {
     const categories = this.data.categories;
+    // A member is visible on the map when its page exists and is not hidden,
+    // matching the nodes buildScene places (conceptGraph minus hidden nodes).
+    const pageIds = new Set<string>(this.data.pages.map((p) => p.id));
+    const hiddenPageIds = new Set<string>(this.data.presentation.hiddenPageIds);
+    const isMemberVisible = (id: string): boolean =>
+      pageIds.has(id) && !hiddenPageIds.has(id);
     const containing = new Set<CategoryId>();
+    const drawnFromBasin = new Set<CategoryId>();
     categories.forEach((cat, index) => {
+      if (!isCategoryDrawnFromBasin(cat.basin, cat.memberPageIds, isMemberVisible)) return;
+      drawnFromBasin.add(cat.id);
       const basin = resolveBasin(cat.basin, index, categories.length);
       if (pointInSubjectBasin(pos, basin)) containing.add(cat.id);
     });
     for (const cat of categories) {
+      if (!drawnFromBasin.has(cat.id)) continue;
       const isMember = cat.memberPageIds.includes(pageId);
       const shouldBeMember = containing.has(cat.id);
       if (shouldBeMember && !isMember) {
