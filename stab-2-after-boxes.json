@@ -1,0 +1,66 @@
+{
+  "controls": {
+    "nodes-create-bar": {
+      "x": 16,
+      "y": 65.78125,
+      "width": 302.578125,
+      "height": 39.78125
+    },
+    "canvas-zoom-controls": {
+      "x": 1212.890625,
+      "y": 680,
+      "width": 51.109375,
+      "height": 104
+    },
+    "nodes-canvas": {
+      "x": 0,
+      "y": 49.78125,
+      "width": 1280,
+      "height": 750.21875
+    },
+    "nodes-canvas-shell": {
+      "x": 0,
+      "y": 49.78125,
+      "width": 1280,
+      "height": 750.21875
+    }
+  },
+  "hubSelected": {
+    "nodes-create-bar": {
+      "x": 16,
+      "y": 65.78125,
+      "width": 302.578125,
+      "height": 39.78125
+    },
+    "canvas-zoom-controls": {
+      "x": 1212.890625,
+      "y": 680,
+      "width": 51.109375,
+      "height": 104
+    },
+    "nodes-canvas": {
+      "x": 0,
+      "y": 49.78125,
+      "width": 1280,
+      "height": 750.21875
+    },
+    "nodes-canvas-shell": {
+      "x": 0,
+      "y": 49.78125,
+      "width": 1280,
+      "height": 750.21875
+    }
+  },
+  "hubPanel": {
+    "x": 755.140625,
+    "y": 631.203125,
+    "width": 453.328125,
+    "height": 34.875
+  },
+  "nodePanel": {
+    "x": 827.34375,
+    "y": 589.515625,
+    "width": 160.65625,
+    "height": 34.875
+  }
+}
