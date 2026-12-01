@@ -4099,14 +4099,20 @@ export class Workbench {
    * M13 (§2.1(3)) the inverse of {@link syncNodeBasinMembership}: when a node's
    * Subject membership is set PROGRAMMATICALLY (table / menu), place its `[x,y]`
    * inside the target basin (or the centroid of the A∩B overlap zone for two
-   * Subjects) by writing a durable `nodePosition`, then reconcile membership so
-   * the spatial and set-membership views agree. The node is added to EXACTLY
-   * `categoryIds`. Returns the placed position.
+   * Subjects) by writing a durable `nodePosition`, then reconcile membership
+   * through {@link syncNodeBasinMembership}. Membership therefore follows its
+   * interim rule (STAB-3, A3; review decision D3 stays open): only categories
+   * drawn from their basin are changed, so a hull-drawn target category is not
+   * changed by placement. Returns the placed position.
+   *
+   * STAB-3: when the computed point is not inside EVERY target basin (e.g. two
+   * basins that do not overlap), nothing is moved or changed and `null` is
+   * returned.
    */
   async placeNodeInSubjects(
     pageId: PageId,
     categoryIds: readonly CategoryId[],
-  ): Promise<{ x: number; y: number }> {
+  ): Promise<{ x: number; y: number } | null> {
     const cats = this.data.categories;
     const basins = categoryIds
       .map((id) => {
@@ -4130,6 +4136,7 @@ export class Workbench {
       }
       target = { x: sx / basins.length, y: sy / basins.length };
     }
+    if (!basins.every((b) => pointInSubjectBasin(target, b))) return null;
     await this.setNodePosition(pageId, target.x, target.y);
     await this.syncNodeBasinMembership(pageId, target);
     return target;
