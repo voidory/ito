@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Workbench } from "./workbench";
+import { persistentStorageState, type PersistenceState } from "../storage/persistence";
 
 /**
  * The Backup Export Modal (M3, A18, D09). It renders the interactive Targeted
@@ -19,6 +20,16 @@ export interface BackupChecklist {
   revisions: boolean;
   sourceBinaries: boolean;
 }
+
+/**
+ * STAB-5: one line saying whether the browser agreed to keep Ito's data. The
+ * dialog only reads the state (`persisted()`); it never asks, so it cannot
+ * trigger a permission prompt. Unsupported: no line at all.
+ */
+const PERSISTENCE_TEXT: Record<Exclude<PersistenceState, "unsupported">, string> = {
+  persistent: "Your browser keeps Ito's data until you clear it.",
+  "best-effort": "Your browser may clear Ito's data when space runs low. Keep backups.",
+};
 
 const FULL_BADGE = "Full Archival Backup";
 const TARGETED_BADGE = "Targeted Backup (Partial - not a complete archival backup)";
@@ -42,6 +53,17 @@ export function BackupExportModal({
     byteLength: number;
   } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [persistence, setPersistence] = useState<PersistenceState | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void persistentStorageState().then((state) => {
+      if (live) setPersistence(state);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // Full = every optional box ticked; any unticked box downgrades to targeted.
   const isFull = useMemo(
@@ -92,6 +114,16 @@ export function BackupExportModal({
         Choose what to include. The core brain graph is always exported;
         unticking any optional section produces a targeted (partial) backup.
       </p>
+
+      {persistence && persistence !== "unsupported" && (
+        <p
+          data-testid="storage-persistence-status"
+          data-state={persistence}
+          className="ito-ctx-section-label"
+        >
+          {PERSISTENCE_TEXT[persistence]}
+        </p>
+      )}
 
       <ul style={styles.list}>
         {/* Locked-on required item: the core graph can never be excluded. */}
