@@ -95,6 +95,7 @@ import {
 } from "../pdf";
 import {
   deriveHubBlendColor,
+  isCategoryDrawnFromBasin,
   neighborhood as computeNeighborhood,
   pointInSubjectBasin,
   resolveBasin,
@@ -4056,18 +4057,34 @@ export class Workbench {
    * against real Subject basins; membership of a Subject's own Subject Page /
    * master page is never auto-mutated here (those are not Observation Nodes
    * resting in the territory).
+   *
+   * STAB-3 (interim rule A3; the long-term model is review decision D3): only
+   * categories DRAWN from their basin ({@link isCategoryDrawnFromBasin}: a
+   * stored basin, or no visible member) gain or lose members here. A category
+   * drawn as a hull around its visible members is left exactly as it is, since
+   * its basin is not the shape the user sees.
    */
   async syncNodeBasinMembership(
     pageId: PageId,
     pos: { x: number; y: number },
   ): Promise<void> {
     const categories = this.data.categories;
+    // A member is visible on the map when its page exists and is not hidden,
+    // matching the nodes buildScene places (conceptGraph minus hidden nodes).
+    const pageIds = new Set<string>(this.data.pages.map((p) => p.id));
+    const hiddenPageIds = new Set<string>(this.data.presentation.hiddenPageIds);
+    const isMemberVisible = (id: string): boolean =>
+      pageIds.has(id) && !hiddenPageIds.has(id);
     const containing = new Set<CategoryId>();
+    const drawnFromBasin = new Set<CategoryId>();
     categories.forEach((cat, index) => {
+      if (!isCategoryDrawnFromBasin(cat.basin, cat.memberPageIds, isMemberVisible)) return;
+      drawnFromBasin.add(cat.id);
       const basin = resolveBasin(cat.basin, index, categories.length);
       if (pointInSubjectBasin(pos, basin)) containing.add(cat.id);
     });
     for (const cat of categories) {
+      if (!drawnFromBasin.has(cat.id)) continue;
       const isMember = cat.memberPageIds.includes(pageId);
       const shouldBeMember = containing.has(cat.id);
       if (shouldBeMember && !isMember) {
@@ -4082,14 +4099,20 @@ export class Workbench {
    * M13 (§2.1(3)) the inverse of {@link syncNodeBasinMembership}: when a node's
    * Subject membership is set PROGRAMMATICALLY (table / menu), place its `[x,y]`
    * inside the target basin (or the centroid of the A∩B overlap zone for two
-   * Subjects) by writing a durable `nodePosition`, then reconcile membership so
-   * the spatial and set-membership views agree. The node is added to EXACTLY
-   * `categoryIds`. Returns the placed position.
+   * Subjects) by writing a durable `nodePosition`, then reconcile membership
+   * through {@link syncNodeBasinMembership}. Membership therefore follows its
+   * interim rule (STAB-3, A3; review decision D3 stays open): only categories
+   * drawn from their basin are changed, so a hull-drawn target category is not
+   * changed by placement. Returns the placed position.
+   *
+   * STAB-3: when the computed point is not inside EVERY target basin (e.g. two
+   * basins that do not overlap), nothing is moved or changed and `null` is
+   * returned.
    */
   async placeNodeInSubjects(
     pageId: PageId,
     categoryIds: readonly CategoryId[],
-  ): Promise<{ x: number; y: number }> {
+  ): Promise<{ x: number; y: number } | null> {
     const cats = this.data.categories;
     const basins = categoryIds
       .map((id) => {
@@ -4113,6 +4136,7 @@ export class Workbench {
       }
       target = { x: sx / basins.length, y: sy / basins.length };
     }
+    if (!basins.every((b) => pointInSubjectBasin(target, b))) return null;
     await this.setNodePosition(pageId, target.x, target.y);
     await this.syncNodeBasinMembership(pageId, target);
     return target;
