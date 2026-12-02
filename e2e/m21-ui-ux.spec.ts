@@ -4,6 +4,12 @@ import { test, expect } from "@playwright/test";
 // Playwright can click the <g> graph-node / graph-hub elements (otherwise the
 // clickable element is "not stable"). The app honours this via
 // @media (prefers-reduced-motion) in network.css.
+//
+// Node clicks target the visible dot, as a user does (and as
+// concept-network.spec.ts does). The centre of the whole graph-node <g> lies
+// over its invisible, pointer-events:none label, i.e. on the bare <svg>
+// (STAB, owner decision 2026-12-02, option b).
+const nodeDot = (node: import("@playwright/test").Locator) => node.locator(".graph-node-dot");
 test.use({ reducedMotion: "reduce" });
 
 test.describe("M21 UI/UX priorities", () => {
@@ -74,23 +80,23 @@ test.describe("M21 UI/UX priorities", () => {
     const nodes = page.getByTestId("graph-node");
     await expect(nodes).toHaveCount(2);
 
-    await nodes.first().click();
+    await nodeDot(nodes.first()).click();
     await expect(page.getByTestId("selected-node-actions")).toBeVisible();
     await expect(page.getByTestId("selected-node-open-page")).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("selected-node-actions")).toHaveCount(0);
 
-    await nodes.first().click();
+    await nodeDot(nodes.first()).click();
     await page.getByTestId("selected-node-open-page").dblclick();
     await expect(page.getByTestId("view-files")).toHaveAttribute("aria-selected", "true");
 
     await page.getByTestId("view-nodes").click();
-    await nodes.first().dblclick();
+    await nodeDot(nodes.first()).dblclick();
     await expect(page.getByTestId("view-files")).toHaveAttribute("aria-selected", "true");
 
     await page.getByTestId("view-nodes").click();
-    await nodes.first().click();
+    await nodeDot(nodes.first()).click();
     await expect(page.getByTestId("selected-node-actions")).toBeVisible();
     const canvas = page.getByTestId("nodes-canvas");
     const box = await canvas.boundingBox();
@@ -112,13 +118,13 @@ test.describe("M21 UI/UX priorities", () => {
     await page.getByTestId("view-nodes").click();
     const node = page.getByTestId("graph-node").first();
     await expect(node).toBeVisible();
-    await node.click({ button: "right" });
+    await nodeDot(node).click({ button: "right" });
 
     await expect(page.getByTestId("ctx-node-open")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("app-context-menu")).toHaveCount(0);
 
-    await node.click({ button: "right" });
+    await nodeDot(node).click({ button: "right" });
     await page.getByTestId("ctx-node-open").click();
     await expect(page.getByTestId("view-files")).toHaveAttribute("aria-selected", "true");
   });
@@ -140,8 +146,8 @@ test.describe("M21 UI/UX priorities", () => {
     await expect(nodes).toHaveCount(2);
 
     await page.getByTestId("nodes-connect-mode-btn").click();
-    await nodes.nth(0).click();
-    await nodes.nth(1).click();
+    await nodeDot(nodes.nth(0)).click();
+    await nodeDot(nodes.nth(1)).click();
     await page.getByTestId("nodes-create-hub-btn").click();
 
     const hub = page.getByTestId("graph-hub").first();
