@@ -239,9 +239,14 @@ export function clampZoom(z: number): number {
 }
 
 /**
- * Minimal defense-in-depth sanitizer for a stored website snapshot (A15, D11).
+ * Cosmetic clean-up of a stored website snapshot before display (A15, D11).
  * Strips <script>/<style> blocks, inline event handlers (quoted or unquoted),
- * and javascript: URLs so a snapshot can never execute script in the reader.
+ * and javascript: URLs.
+ *
+ * This is NOT a security boundary: regexes cannot parse HTML, and payloads such
+ * as `<img/onerror=…>` pass straight through. STAB-4 (A4): the boundary is the
+ * sandboxed, CSP-locked iframe the snapshot renders in (SourcePane's
+ * website-snapshot block). Do not rely on this function to make HTML safe.
  */
 export function sanitizeSnapshotHtml(html: string): string {
   return html

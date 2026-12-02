@@ -140,7 +140,9 @@ export function SourcePane({
   // M6 (D01): per-page PDF scope status (scanned / encrypted) surfaced below.
   const [scopeStatus, setScopeStatus] = useState<string | null>(null);
   // M6 (A15, D11): the website snapshot HTML text, when this source is a
-  // website rather than a PDF (rendered with full selection/highlighting).
+  // website rather than a PDF. STAB-4 (A4): it renders read-only inside a
+  // sandboxed, network-free iframe; text can be read and copied there, but it
+  // cannot be highlighted, quoted or searched with find.
   const [websiteHtml, setWebsiteHtml] = useState<string | null>(null);
 
   const source = wb.rawData().sources.find((s) => s.id === sourceId);
@@ -315,9 +317,10 @@ export function SourcePane({
     (async () => {
       const bytes = await wb.readSourceBytes(sourceId);
       if (!bytes || cancelled) return;
-      // M6 (A15, D11): a website source renders its stored snapshot HTML as a
-      // single selectable page (full text selection + highlighting + quoting),
-      // never a pdf.js document.
+      // M6 (A15, D11): a website source renders its stored snapshot HTML,
+      // never a pdf.js document. STAB-4 (A4): it goes into a sandboxed iframe
+      // (see the website-snapshot block below), so it has no highlighting or
+      // quoting.
       if (isWebsite) {
         const html = new TextDecoder().decode(bytes);
         if (cancelled) return;
@@ -704,7 +707,7 @@ export function SourcePane({
             width: `${r.width * 100}%`,
             height: `${r.height * 100}%`,
             background: "rgba(26,86,219,0.25)",
-            outline: "2px solid #1a56db",
+            outline: "2px solid var(--ito-info-fg)",
             borderRadius: "3px",
             pointerEvents: "none",
           } satisfies Partial<CSSStyleDeclaration>);
@@ -1517,12 +1520,32 @@ export function SourcePane({
           onPointerMove={onAreaPointerMove}
           onPointerUp={onAreaPointerUp}
         >
+          {/* STAB-4 (A4, D11): the snapshot is untrusted HTML, so it renders in
+              an iframe, never in the app's document. The empty `sandbox`
+              allows no scripts, no same-origin access, no forms, no popups and
+              no top-level navigation. The CSP <meta> comes first in the frame's
+              document, so rendering loads nothing from the network (remote
+              images in a saved page do not load; `data:` images and fonts do).
+              `<base target="_blank">` turns a plain link click into a popup,
+              which the sandbox blocks. A link with an explicit target="_self"
+              still navigates the frame to the live page when clicked (the CSP
+              does not restrict navigation); scripts stay off. Open question
+              for the owner (STAB PR); not covered by a test.
+              sanitizeSnapshotHtml is cosmetic only; the frame is the security
+              boundary. The frame fills the pane and scrolls itself (editor.css). */}
           {isWebsite && websiteHtml != null && (
-            <div
+            <iframe
               data-testid="website-snapshot"
               data-source-id={sourceId}
+              title={`Saved snapshot: ${source?.title ?? "website"}`}
+              sandbox=""
+              referrerPolicy="no-referrer"
               style={styles.websiteSnapshot}
-              dangerouslySetInnerHTML={{ __html: sanitizeSnapshotHtml(websiteHtml) }}
+              srcDoc={
+                `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">` +
+                `<base target="_blank">` +
+                sanitizeSnapshotHtml(websiteHtml)
+              }
             />
           )}
           {/* FEAT-002 (2.4b) the live rubber-band area-select box. Positioned

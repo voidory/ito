@@ -349,12 +349,13 @@ interface ItoTestApi {
   /**
    * M13 (§2.1(3)) place a node inside the given Subject(s) programmatically
    * (into a single basin, or the centroid of the A∩B overlap for 2+), then
-   * reconcile membership. Returns the placed position.
+   * reconcile membership. Returns the placed position, or null (nothing moved
+   * or changed) when no point lies inside every target basin (STAB-3).
    */
   placeNodeInSubjects(
     pageId: string,
     categoryIds: string[],
-  ): Promise<{ x: number; y: number }>;
+  ): Promise<{ x: number; y: number } | null>;
   // -- M13 (§2.2, FEAT-003) 4-tier hit-testing + workspace routing ----------
   /**
    * M13 (§2.2) run the pure 4-tier canvas hit-tester against the LIVE scene
