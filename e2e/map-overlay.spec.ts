@@ -8,8 +8,9 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
  * Geometry is asserted with real bounding boxes in real Chromium:
  *  - the selected hub / node action panel has a non-zero size,
  *  - it lies inside the `nodes-canvas` SVG box,
- *  - its nearest edge is within 40 CSS px of the selected element's on-screen
- *    centre (getBoundingClientRect of the hub path / node group),
+ *  - it does not cover the selected element (getBoundingClientRect of the hub
+ *    path / node group), so the element stays clickable while selected,
+ *  - its nearest edge is within 40 CSS px of that element's box,
  * after selection, after one background pan and after one zoom step, at a wide
  * (1280x800) and a tall (800x1000) viewport. The SVG uses
  * preserveAspectRatio="xMidYMid meet", so it letterboxes differently in each.
@@ -19,7 +20,12 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 // actionability checks; reduced motion switches it (and the camera glide) off.
 test.use({ reducedMotion: "reduce" });
 
-/** Max distance (CSS px) from the selected element's centre to the panel. */
+/**
+ * Max gap (CSS px) between the selected element's box and the panel. Owner
+ * decision 2026-12-02 (PR #20): measured from the element's box, not its
+ * centre, because the panel must sit beside a selected connection rather than
+ * on top of it, and a connection can be far larger than 80 px.
+ */
 const NEAR_PX = 40;
 
 async function bootToNodesView(page: Page): Promise<void> {
@@ -42,21 +48,27 @@ async function seedPair(page: Page): Promise<{ a: string; b: string; rel: string
   });
 }
 
-async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
+type Rect = { x: number; y: number; width: number; height: number };
+
+async function rectOf(target: Locator): Promise<Rect> {
   return target.evaluate((el) => {
     const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
   });
 }
 
-/** Distance from a point to the nearest point of a rectangle (0 when inside). */
-function distanceToRect(
-  p: { x: number; y: number },
-  r: { x: number; y: number; width: number; height: number },
-): number {
-  const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.width));
-  const dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.height));
+/** Gap between two rectangles (0 when they touch or overlap). */
+function gapBetween(a: Rect, b: Rect): number {
+  const dx = Math.max(b.x - (a.x + a.width), 0, a.x - (b.x + b.width));
+  const dy = Math.max(b.y - (a.y + a.height), 0, a.y - (b.y + b.height));
   return Math.hypot(dx, dy);
+}
+
+/** Area shared by two rectangles. */
+function overlapArea(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return Math.max(0, w) * Math.max(0, h);
 }
 
 async function expectPanelAnchored(
@@ -84,11 +96,12 @@ async function expectPanelAnchored(
     canvas.y + canvas.height + 0.5,
   );
 
-  // Anchored to what is selected, wherever it is on screen.
-  const c = await centreOf(anchor);
-  expect(distanceToRect(c, b), `${when}: panel near selected element`).toBeLessThanOrEqual(
-    NEAR_PX,
-  );
+  // Beside what is selected, wherever it is on screen, and not on top of it
+  // (one pixel of rounding slack each way).
+  const a = await rectOf(anchor);
+  const shrunk = { x: a.x + 1, y: a.y + 1, width: a.width - 2, height: a.height - 2 };
+  expect(overlapArea(shrunk, b), `${when}: panel does not cover the selected element`).toBe(0);
+  expect(gapBetween(a, b), `${when}: panel near selected element`).toBeLessThanOrEqual(NEAR_PX);
 }
 
 /** One background pan: drag bare canvas near its bottom-left corner. */
