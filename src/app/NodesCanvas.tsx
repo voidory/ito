@@ -341,14 +341,18 @@ export function NodesCanvas({
   // folds in the viewBox, the preserveAspectRatio "meet" letterbox and the
   // camera FLIP transform, so it tracks what is on screen through pan, zoom,
   // the camera glide and resizes. Positions are written imperatively so a
-  // camera frame never re-renders the scene.
+  // camera frame never re-renders the scene. Each panel sits BESIDE the
+  // selected element's on-screen box (hub path / node group), never on top of
+  // it, so the selected element stays clickable (owner decision, PR #20).
   const shellRef = useRef<HTMLDivElement | null>(null);
   const nodeActionsRef = useRef<HTMLDivElement | null>(null);
   const hubActionsRef = useRef<HTMLDivElement | null>(null);
   const panelAnchorsRef = useRef<{
     node: { x: number; y: number } | null;
     hub: { x: number; y: number } | null;
-  }>({ node: null, hub: null });
+    nodeId: string | null;
+    hubId: string | null;
+  }>({ node: null, hub: null, nodeId: null, hubId: null });
 
   const placePanels = useCallback((): void => {
     const shell = shellRef.current;
@@ -368,15 +372,39 @@ export function NodesCanvas({
       bottom: svgRect.bottom - originY,
     };
     const anchors = panelAnchorsRef.current;
-    const pairs: [HTMLDivElement | null, { x: number; y: number } | null][] = [
-      [nodeActionsRef.current, anchors.node],
-      [hubActionsRef.current, anchors.hub],
+    const pairs: [HTMLDivElement | null, { x: number; y: number } | null, string | null][] = [
+      [
+        nodeActionsRef.current,
+        anchors.node,
+        anchors.nodeId &&
+          `[data-testid="graph-node"][data-page-id="${CSS.escape(anchors.nodeId)}"]`,
+      ],
+      [
+        hubActionsRef.current,
+        anchors.hub,
+        anchors.hubId &&
+          `[data-testid="graph-hub"][data-relationship-id="${CSS.escape(anchors.hubId)}"]`,
+      ],
     ];
-    for (const [el, pt] of pairs) {
+    for (const [el, pt, selector] of pairs) {
       if (!el || !pt) continue;
-      const x = m.a * pt.x + m.c * pt.y + m.e - originX;
-      const y = m.b * pt.x + m.d * pt.y + m.f - originY;
-      placeActionPanel(el, x, y, bounds);
+      // The selected element's on-screen box; falls back to its anchor point.
+      const target = selector ? svg.querySelector(selector) : null;
+      let avoid: PanelRect;
+      if (target) {
+        const r = target.getBoundingClientRect();
+        avoid = {
+          left: r.left - originX,
+          top: r.top - originY,
+          right: r.right - originX,
+          bottom: r.bottom - originY,
+        };
+      } else {
+        const x = m.a * pt.x + m.c * pt.y + m.e - originX;
+        const y = m.b * pt.x + m.d * pt.y + m.f - originY;
+        avoid = { left: x, top: y, right: x, bottom: y };
+      }
+      placeActionPanel(el, avoid, bounds);
     }
   }, []);
 
@@ -1026,7 +1054,12 @@ export function NodesCanvas({
   const selectedHubAnchor = selectedHubId
     ? scene.hubs.find((h) => h.relationshipId === selectedHubId)?.center ?? null
     : null;
-  panelAnchorsRef.current = { node: selectedNodeAnchor, hub: selectedHubAnchor };
+  panelAnchorsRef.current = {
+    node: selectedNodeAnchor,
+    hub: selectedHubAnchor,
+    nodeId: selectedNodeId,
+    hubId: selectedHubId,
+  };
 
   return (
     <div
@@ -1705,22 +1738,28 @@ export function NodesCanvas({
   );
 }
 
-/** Gap (CSS px) between a selected element's centre and its action panel. */
-const PANEL_GAP_PX = 10;
+/** Gap (CSS px) between a selected element's box and its action panel. */
+const PANEL_GAP_PX = 8;
 /** Minimum inset (CSS px) of an action panel from the canvas edge. */
 const PANEL_MARGIN_PX = 4;
 
+/** A rectangle in shell pixels. */
+interface PanelRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 /**
- * Place a selection action panel at a point given in shell pixels: to the
- * right of the point and vertically centred on it (as before), flipped to the
- * left when it would overflow the canvas, and always kept inside the canvas.
+ * Place a selection action panel BESIDE the selected element's box `avoid`
+ * (shell pixels), never on top of it, so the selected element stays
+ * clickable: below it, centred on it, if that fits inside the canvas; else
+ * above; else to the right or left, vertically centred. If no side fits, it
+ * goes below, clamped inside the canvas (it may then overlap). Always kept
+ * inside the canvas.
  */
-function placeActionPanel(
-  el: HTMLElement,
-  x: number,
-  y: number,
-  bounds: { left: number; top: number; right: number; bottom: number },
-): void {
+function placeActionPanel(el: HTMLElement, avoid: PanelRect, bounds: PanelRect): void {
   // Measure at the origin so a previous position never narrows the panel.
   el.style.left = "0px";
   el.style.top = "0px";
@@ -1730,13 +1769,33 @@ function placeActionPanel(
   const maxLeft = Math.max(minLeft, bounds.right - PANEL_MARGIN_PX - w);
   const minTop = bounds.top + PANEL_MARGIN_PX;
   const maxTop = Math.max(minTop, bounds.bottom - PANEL_MARGIN_PX - h);
-  let left = x + PANEL_GAP_PX;
-  if (left > maxLeft) {
-    const flipped = x - PANEL_GAP_PX - w;
-    left = flipped >= minLeft ? flipped : maxLeft;
+  const clampLeft = (v: number): number => Math.min(maxLeft, Math.max(minLeft, v));
+  const clampTop = (v: number): number => Math.min(maxTop, Math.max(minTop, v));
+  const cx = (avoid.left + avoid.right) / 2;
+  const cy = (avoid.top + avoid.bottom) / 2;
+
+  const below = avoid.bottom + PANEL_GAP_PX;
+  const above = avoid.top - PANEL_GAP_PX - h;
+  const right = avoid.right + PANEL_GAP_PX;
+  const leftSide = avoid.left - PANEL_GAP_PX - w;
+  let left: number;
+  let top: number;
+  if (below <= maxTop) {
+    top = below;
+    left = clampLeft(cx - w / 2);
+  } else if (above >= minTop) {
+    top = above;
+    left = clampLeft(cx - w / 2);
+  } else if (right <= maxLeft) {
+    left = right;
+    top = clampTop(cy - h / 2);
+  } else if (leftSide >= minLeft) {
+    left = leftSide;
+    top = clampTop(cy - h / 2);
+  } else {
+    top = clampTop(below);
+    left = clampLeft(cx - w / 2);
   }
-  left = Math.min(maxLeft, Math.max(minLeft, left));
-  const top = Math.min(maxTop, Math.max(minTop, y - h / 2));
   el.style.left = `${round(left)}px`;
   el.style.top = `${round(top)}px`;
 }
