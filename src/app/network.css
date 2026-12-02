@@ -579,8 +579,12 @@
 
 /* M21: compact DOM action row for the currently selected node/hub.
    It is rendered outside the SVG so actions are real keyboard-focusable
-   controls while the graph itself remains visually minimal. */
+   controls while the graph itself remains visually minimal. STAB-2: it is an
+   HTML sibling of the <svg>; NodesCanvas writes left/top in shell pixels from
+   the SVG's screen transform. */
 .nodes-selection-actions {
+  position: absolute;
+  z-index: 8;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
