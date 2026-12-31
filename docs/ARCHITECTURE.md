@@ -157,6 +157,12 @@ so they don't mix. `SCHEMA_VERSION` (currently **2**) lives in
 views (e.g. annotation indexes) are memoized off array identity, never a second
 source of truth.
 
+Optional, additive fields on a record need no migration and no version bump:
+older data simply lacks them. Example: `Source.contentsLinks` (TOC-2) holds the
+contents-page links the person set by hand. A backup carries a source only as
+the light `BackupSourceMeta` (`src/storage/backup.ts`, `toSourceMeta`), so a new
+source field that must survive a restore has to be added there too.
+
 ## 7. Sync configuration (P5)
 
 The configured WebDAV endpoint persists in `localStorage` via
@@ -221,6 +227,22 @@ the UI registers with `setReplaceConfirmer` (`ReplaceConfirmDialog`: Replace or
 Keep both). With no confirmer the answer is Keep both. Exact bytes and the
 same DOI/ISBN stay automatic. Tests that drive an intended re-hydration set
 `wb.setReplaceConfirmer(async () => "replace")`.
+
+### 8.4 Contents links: checked, not trusted (TOC-1 to TOC-4)
+
+`src/pdf/contents.ts` (pure) finds contents pages in the first 20 pages, parses
+`title .... 12` lines and resolves each to a PDF page: the PDF's page labels
+when present, else the printed number plus the front-matter offset most
+entries agree on. It then checks that the heading is in that page's text. Each
+link has a status (`verified`, `corrected`, `unverified`, `broken`, `manual`)
+and a plain-words reason. A wrong number follows the page where the heading was
+found (owner C2). `reader/contentsLines.ts` reads text as lines with boxes
+through pdf.js (first 20 pages; all pages, up to 1500, only when a contents page
+or a hand-made link exists), cached per document. `reader/useContentsLinks.ts`
+feeds both the sidebar Contents tab (`ContentsList`) and the links painted on
+the contents page (`reader/contentsOverlay.ts`, redrawn with the highlight
+overlays). Hand-made links live on `Source.contentsLinks` (section 6) and come
+from the sidebar ("Link to page N") or a selection ("Link to page…").
 
 ## 9. Styling
 

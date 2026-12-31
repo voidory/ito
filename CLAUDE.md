@@ -20,6 +20,11 @@ plumbing in new code.
 - 2026-12-31 B3: a fuzzy PDF identity match asks Replace or Keep both; exact
   bytes and the same DOI/ISBN stay automatic.
 - 2026-12-31 B4: the live site is public, with the sample papers.
+- 2026-12-31 C1–C3 (contents links, TOC-1 to TOC-4): ito detects a paper's
+  contents page, checks each entry against the page it names and says why when
+  it does not match; the person can fix or add links by hand. A wrong number
+  follows the page where the heading was found. Hand-made links are stored on
+  the Source (optional `contentsLinks`, no `SCHEMA_VERSION` change) and backed up.
 - Still in force: RD-19 (the map is not redesigned or restyled outside an item
   that says so); LaTeX and chemistry work (`src/science/`, `src/pdf/tex*`) is
   paused unless asked.

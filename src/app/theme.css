@@ -1755,3 +1755,110 @@ label[data-testid="open-restore-input"]:active {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+/* TOC-3: the Contents tab (checked contents links). */
+.ito-contents-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem;
+  overflow: auto;
+  flex: 1;
+  display: grid;
+  gap: 0.45rem;
+  align-content: start;
+}
+.ito-contents-note {
+  margin: 0.75rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ito-muted);
+}
+.ito-contents-entry {
+  border-bottom: 1px solid var(--ito-border);
+  padding-bottom: 0.4rem;
+  font-size: 0.8rem;
+}
+.ito-contents-go {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0.2rem 0.3rem;
+  border-radius: var(--ito-radius-sm, 4px);
+  color: var(--ito-ink);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.ito-contents-go:hover:not(:disabled) {
+  background: var(--ito-accent-soft, #e6eefc);
+}
+.ito-contents-go:disabled {
+  cursor: default;
+  color: var(--ito-muted);
+}
+.ito-contents-title {
+  overflow-wrap: anywhere;
+}
+.ito-contents-page {
+  flex: none;
+  color: var(--ito-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ito-contents-meta {
+  padding: 0 0.3rem;
+  color: var(--ito-muted);
+}
+.ito-contents-status[data-status="verified"] { color: var(--ito-success-fg, #2e7d32); }
+.ito-contents-status[data-status="corrected"],
+.ito-contents-status[data-status="unverified"] { color: var(--ito-warning-fg, #8a5a00); }
+.ito-contents-status[data-status="broken"] { color: var(--ito-danger-fg, #b3261e); }
+.ito-contents-status[data-status="manual"] { color: var(--ito-info-fg, #1f5fae); }
+.ito-contents-reason {
+  margin: 0.15rem 0.3rem 0.25rem;
+  line-height: 1.4;
+  color: var(--ito-muted);
+}
+.ito-contents-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.3rem;
+}
+.ito-contents-actions button {
+  font-size: 0.75rem;
+  padding: 0.1rem 0.45rem;
+}
+
+/* TOC-4: links on the contents page itself. */
+.ito-contents-link {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  border-radius: 3px;
+  border-bottom: 1px dotted var(--ito-info-fg, #1f5fae);
+  cursor: pointer;
+  background: transparent;
+}
+.ito-contents-link:hover,
+.ito-contents-link:focus-visible {
+  background: color-mix(in srgb, var(--ito-info-fg, #1f5fae) 10%, transparent);
+  outline: none;
+}
+.ito-contents-link[data-status="corrected"],
+.ito-contents-link[data-status="unverified"] {
+  border-bottom-color: var(--ito-warning-fg, #8a5a00);
+}
+.ito-contents-link[data-status="broken"] {
+  border-bottom: 1px dashed var(--ito-danger-fg, #b3261e);
+  cursor: not-allowed;
+}
+.ito-selection-link-form {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.ito-selection-link-form input {
+  width: 3.5rem;
+}

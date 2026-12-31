@@ -71,7 +71,9 @@ import {
   type SubjectReference,
   type SubjectReferenceStatus,
   type TextAnchor,
+  type ContentsLink,
 } from "../model";
+import { contentsKey } from "../pdf/contents";
 import {
   computeByteHash,
   computeTextShingles,
@@ -704,6 +706,9 @@ export interface FuzzyMatchPrompt {
 export type ReplaceConfirmer = (prompt: FuzzyMatchPrompt) => Promise<"replace" | "keep-both">;
 
 /** Fuzzy tiers can match a different paper; exact bytes and DOI/ISBN cannot. */
+/** TOC-2 a stable empty list, so React memo dependencies stay equal. */
+const NO_CONTENTS_LINKS: readonly ContentsLink[] = [];
+
 export function isFuzzyTier(tier: MatchTier | undefined): boolean {
   return tier === "textbook" || tier === "revised-draft";
 }
@@ -1610,6 +1615,55 @@ export class Workbench {
    * when currently absent AND a non-empty value is supplied — a real stored
    * value is never clobbered. Persists once when anything actually changed.
    */
+  /** TOC-2 the contents links the person set by hand for a source. */
+  contentsLinksFor(sourceId: SourceId): readonly ContentsLink[] {
+    return this.data.sources.find((s) => s.id === sourceId)?.contentsLinks ?? NO_CONTENTS_LINKS;
+  }
+
+  /**
+   * TOC-2 set (or replace) a hand-made contents link. A link is identified by
+   * its contents page and normalized title, so setting it again replaces it.
+   * A target outside the paper is ignored.
+   */
+  async setContentsLink(sourceId: SourceId, link: ContentsLink): Promise<void> {
+    const idx = this.data.sources.findIndex((s) => s.id === sourceId);
+    if (idx < 0) return;
+    const source = this.data.sources[idx]!;
+    if (
+      !Number.isInteger(link.targetPage) ||
+      link.targetPage < 1 ||
+      (source.pageCount > 0 && link.targetPage > source.pageCount)
+    ) {
+      return;
+    }
+    const key = contentsKey(link.onPage, link.title);
+    const kept = (source.contentsLinks ?? []).filter((l) => contentsKey(l.onPage, l.title) !== key);
+    const existing = (source.contentsLinks ?? []).find((l) => contentsKey(l.onPage, l.title) === key);
+    const next: ContentsLink = existing ? { ...existing, targetPage: link.targetPage } : link;
+    await this.writeContentsLinks(idx, [...kept, next]);
+  }
+
+  /** TOC-2 remove a hand-made contents link (detection takes over again). */
+  async removeContentsLink(sourceId: SourceId, onPage: number, title: string): Promise<void> {
+    const idx = this.data.sources.findIndex((s) => s.id === sourceId);
+    if (idx < 0) return;
+    const key = contentsKey(onPage, title);
+    const current = this.data.sources[idx]!.contentsLinks ?? [];
+    const kept = current.filter((l) => contentsKey(l.onPage, l.title) !== key);
+    if (kept.length === current.length) return;
+    await this.writeContentsLinks(idx, kept);
+  }
+
+  private async writeContentsLinks(idx: number, links: readonly ContentsLink[]): Promise<void> {
+    const source = this.data.sources[idx]!;
+    const { contentsLinks: _old, ...rest } = source;
+    const updated: Source = links.length > 0 ? { ...rest, contentsLinks: links } : rest;
+    const sources = this.data.sources.slice();
+    sources[idx] = updated;
+    this.data = { ...this.data, sources };
+    await this.persist();
+  }
+
   async updateSourceMetadata(
     sourceId: SourceId,
     meta: {

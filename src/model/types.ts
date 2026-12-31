@@ -225,6 +225,27 @@ export interface Source {
    * `src/pdf/textCache.ts`; the model stores it structurally.
    */
   readonly cachedPages?: readonly PreParsedPageLayout[] | undefined;
+  /**
+   * TOC-2 (owner decision C3) contents-page links the person set by hand. ito
+   * detects and checks contents links itself (`src/pdf/contents.ts`); these
+   * override or add to them. Optional/additive: older sources and backups
+   * without it read unchanged, so `SCHEMA_VERSION` is not bumped.
+   */
+  readonly contentsLinks?: readonly ContentsLink[] | undefined;
+}
+
+/** TOC-2 one hand-made contents link (see `Source.contentsLinks`). */
+export interface ContentsLink {
+  /** The contents line's text, without its page number. */
+  readonly title: string;
+  /** 1-based PDF page the contents line is on. */
+  readonly onPage: number;
+  /** The page number printed on the contents line, when it has one. */
+  readonly printedPage?: string | undefined;
+  /** 1-based PDF page the link goes to. */
+  readonly targetPage: number;
+  /** Box of the linked text on the contents page (normalized 0..1). */
+  readonly rect?: NormalizedRect | undefined;
 }
 
 /**

@@ -1198,6 +1198,13 @@ Append `date, item, what changed, why`.
   match, not in one batch dialog (parking lot). `workbench.rehydrate.test.ts`
   and M13 Test 2 answer Replace up front (setup only). The existing sample
   PDFs reproduce the bug, so no new fixture pair was generated.
+- **2026-12-31, TOC-1 to TOC-4 (owner C1–C3)** New items, not in the original
+  plan: contents-page links checked against the page they name, in the sidebar
+  and on the page, with hand-made links stored on the Source (optional field,
+  no schema bump). Built storage before UI, so the order is TOC-1 detect and
+  check, TOC-2 storage, TOC-3 sidebar, TOC-4 on-page links and "Link to page…".
+  The sidebar's new props are optional so `leftSidebar.render.test.ts` is
+  unchanged.
 - **2026-12-31, LIVE-6** `pdfImport.ts` exports `extractPageTexts` so the dry
   run uses the import path's own text extraction. Report:
   `docs/plan/identity-dryrun.md`; thresholds unchanged (parking lot).
