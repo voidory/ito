@@ -97,6 +97,8 @@ export interface BackupSourceMeta {
   readonly kind: Source["kind"];
   readonly assetId: string;
   readonly importedAt: string;
+  /** TOC-2 hand-made contents links; omitted when there are none. */
+  readonly contentsLinks?: Source["contentsLinks"];
 }
 
 /**
@@ -139,6 +141,9 @@ function toSourceMeta(source: Source): BackupSourceMeta {
     kind: source.kind,
     assetId: source.assetId,
     importedAt: source.importedAt,
+    ...(source.contentsLinks && source.contentsLinks.length > 0
+      ? { contentsLinks: source.contentsLinks }
+      : {}),
   };
 }
 

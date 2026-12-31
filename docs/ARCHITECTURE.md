@@ -157,6 +157,12 @@ so they don't mix. `SCHEMA_VERSION` (currently **2**) lives in
 views (e.g. annotation indexes) are memoized off array identity, never a second
 source of truth.
 
+Optional, additive fields on a record need no migration and no version bump:
+older data simply lacks them. Example: `Source.contentsLinks` (TOC-2) holds the
+contents-page links the person set by hand. A backup carries a source only as
+the light `BackupSourceMeta` (`src/storage/backup.ts`, `toSourceMeta`), so a new
+source field that must survive a restore has to be added there too.
+
 ## 7. Sync configuration (P5)
 
 The configured WebDAV endpoint persists in `localStorage` via
