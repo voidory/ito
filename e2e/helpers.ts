@@ -65,3 +65,19 @@ export async function clickCenter(page: Page, target: Locator): Promise<void> {
     await page.waitForTimeout(100);
   }
 }
+
+/**
+ * LIVE-4: Koofr sync, phone mode and the capture queue are Labs features,
+ * hidden unless the device-local flag is on. Specs that drive them turn it on
+ * before the app loads. Call before `page.goto`.
+ */
+export async function enableLabs(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem("ito.labs.v1", "on");
+    } catch {
+      /* storage blocked: the spec will fail visibly on the missing control */
+    }
+  });
+}
+

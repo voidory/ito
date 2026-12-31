@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedSampleLibrary } from "./helpers";
+import { seedSampleLibrary, enableLabs } from "./helpers";
 
 /**
  * Library delete + fixed-viewport shell, validated in real chromium.
@@ -51,6 +51,8 @@ test("deleting a PDF asks for confirmation, then removes it for good", async ({ 
 });
 
 test("the document never scrolls in any view", async ({ page }) => {
+  // LIVE-4: the Captures view is a Labs feature; turn it on to keep checking it.
+  await enableLabs(page);
   await boot(page);
   const views = ["view-files", "view-nodes", "view-history", "view-captures"] as const;
   for (const v of views) {

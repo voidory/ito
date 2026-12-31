@@ -22,6 +22,9 @@ import type { StagedImport } from "../storage";
 import type { PageId, SourceId } from "../model";
 import { loadDocument, hashBytes } from "../pdf";
 import { importPdfFiles } from "./pdfImport";
+import { isLabsEnabled, setLabsEnabled } from "./labs";
+import { recordBackup, saveBackupState } from "./backupReminder";
+import { BackupReminderBanner } from "./BackupReminderBanner";
 
 // Import the two real fixtures so the library has documents to open. One is the
 // 3+ page fixture required for the range-annotation flow.
@@ -133,6 +136,18 @@ export function App(): JSX.Element {
   // M4/M5 (A21) deterministic Phone Reading toggle. When on (or on a <760px
   // viewport) the Reader body collapses to the MobileReaderShell flow.
   const [mobileMode, setMobileMode] = useState(false);
+
+  // LIVE-4 (B2): Koofr sync, phone mode and the capture queue sit behind a
+  // device-local Labs switch, off by default.
+  const [labs, setLabs] = useState(() => isLabsEnabled());
+  const toggleLabs = useCallback(() => {
+    setLabs((on) => {
+      const next = !on;
+      setLabsEnabled(next);
+      if (!next) setMobileMode(false);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -246,7 +261,7 @@ export function App(): JSX.Element {
               borderBottom: "1px solid #e5e2dc",
             }}
           >
-            <ViewSwitch viewMode={state.viewMode} onSetViewMode={onSetViewMode} />
+            <ViewSwitch viewMode={state.viewMode} onSetViewMode={onSetViewMode} labs={labs} />
             {/* Subjects launcher: open any existing subject page, or create a
                 new standalone one, from the shell header (always reachable). */}
             <SubjectsLauncher
@@ -266,21 +281,25 @@ export function App(): JSX.Element {
                 inline. One header design everywhere (the shell header hosts
                 every view). */}
             <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "0.5rem", paddingRight: "0.75rem" }}>
-              <SyncBanner
-                wb={wb}
-                remote={remote}
-                onChange={bump}
-                compact
-                onConfigureRemote={(adapter) => {
-                  setRemote(adapter);
-                  bump();
-                }}
-              />
+              {labs && (
+                <SyncBanner
+                  wb={wb}
+                  remote={remote}
+                  onChange={bump}
+                  compact
+                  onConfigureRemote={(adapter) => {
+                    setRemote(adapter);
+                    bump();
+                  }}
+                />
+              )}
               <SettingsMenu
                 wb={wb}
                 remote={remote}
                 mobileMode={mobileMode}
                 onToggleMobile={() => setMobileMode((v) => !v)}
+                labs={labs}
+                onToggleLabs={toggleLabs}
                 onBackup={() => setBackupModalOpen(true)}
                 onRestoreFile={onRestoreFile}
                 onConfigureRemote={(adapter) => {
@@ -293,17 +312,34 @@ export function App(): JSX.Element {
           </div>
           {/* Always-visible save-error banner (R12): a failed persist retains
               the in-memory draft and surfaces here so the user can retry. */}
-          <SaveErrorBanner wb={wb} bump={bump} />
+          <SaveErrorBanner wb={wb} bump={bump} onBackup={() => setBackupModalOpen(true)} />
+          {state.viewMode === "files" && state.openSourceIds.length === 0 && (
+            <BackupReminderBanner
+              revisionCount={wb.rawData().revisions.length}
+              onBackup={() => setBackupModalOpen(true)}
+            />
+          )}
 
           {backupModalOpen && (
-            <BackupExportModal wb={wb} onClose={() => setBackupModalOpen(false)} />
+            <BackupExportModal
+              wb={wb}
+              onClose={() => setBackupModalOpen(false)}
+              onExported={() => {
+                saveBackupState(recordBackup(wb.rawData().revisions.length, Date.now()));
+                bump();
+              }}
+            />
           )}
           {staged && (
             <ImportStagingReport
               wb={wb}
               staged={staged}
               onDone={(committed) => {
-                if (committed) setStaged(null);
+                if (committed) {
+                  setStaged(null);
+                  // LIVE-3: a restored backup counts as a backup.
+                  saveBackupState(recordBackup(wb.rawData().revisions.length, Date.now()));
+                }
                 bump();
               }}
               onCancel={() => {
@@ -320,7 +356,7 @@ export function App(): JSX.Element {
             previous `position: fixed; inset: 0; top: 3rem` containers are gone.
           */}
           <div className="view-body" data-testid="view-body">
-          {state.viewMode === "captures" ? (
+          {labs && state.viewMode === "captures" ? (
             <div
               data-testid="captures-view"
               style={{ position: "absolute", inset: 0, overflow: "auto" }}
@@ -421,9 +457,12 @@ export function App(): JSX.Element {
 export function SaveErrorBanner({
   wb,
   bump,
+  onBackup,
 }: {
   wb: NonNullable<ReturnType<typeof useWorkbench>["wb"]>;
   bump: () => void;
+  /** LIVE-3: open the backup dialog so the data can leave the browser now. */
+  onBackup?: () => void;
 }): JSX.Element | null {
   const saveError = wb.snapshot().saveError;
   if (!saveError) return null;
@@ -453,6 +492,11 @@ export function SaveErrorBanner({
       >
         Retry save
       </button>
+      {onBackup && (
+        <button data-testid="save-error-backup-btn" onClick={onBackup}>
+          Download a backup now
+        </button>
+      )}
     </div>
   );
 }
@@ -559,6 +603,8 @@ export function SettingsMenu({
   remote,
   mobileMode,
   onToggleMobile,
+  labs = false,
+  onToggleLabs,
   onBackup,
   onRestoreFile,
   onConfigureRemote,
@@ -568,6 +614,9 @@ export function SettingsMenu({
   remote?: KoofrAdapter | null;
   mobileMode: boolean;
   onToggleMobile: () => void;
+  /** LIVE-4: Labs features (sync, phone mode, captures) are shown only when on. */
+  labs?: boolean;
+  onToggleLabs?: () => void;
   onBackup: () => void;
   onRestoreFile: (file: File | null) => void | Promise<void>;
   onConfigureRemote?: (adapter: KoofrAdapter) => void;
@@ -577,7 +626,7 @@ export function SettingsMenu({
   const [syncOpen, setSyncOpen] = useState(false);
   const restoreRef = useRef<HTMLInputElement | null>(null);
 
-  const items: MenuItem[] = [
+  const labsItems: MenuItem[] = [
     {
       id: "configure-sync",
       label: "Configure Sync…",
@@ -602,6 +651,14 @@ export function SettingsMenu({
         if (remote) void wb.refreshFromRemote(remote).then(() => bump());
       },
     },
+    {
+      id: "mobile",
+      label: mobileMode ? "Exit mobile" : "Mobile",
+      testId: "toggle-mobile-mode",
+      onSelect: onToggleMobile,
+    },
+  ];
+  const items: MenuItem[] = [
     { id: "backup", label: "Backup…", testId: "open-backup-export", onSelect: onBackup },
     {
       id: "restore",
@@ -609,12 +666,19 @@ export function SettingsMenu({
       testId: "open-restore-input",
       onSelect: () => restoreRef.current?.click(),
     },
-    {
-      id: "mobile",
-      label: mobileMode ? "Exit mobile" : "Mobile",
-      testId: "toggle-mobile-mode",
-      onSelect: onToggleMobile,
-    },
+    ...(labs ? labsItems : []),
+    ...(onToggleLabs
+      ? [
+          {
+            id: "labs",
+            label: labs
+              ? "Labs features: on (sync, phone mode, captures)"
+              : "Labs features: off (sync, phone mode, captures)",
+            testId: "toggle-labs",
+            onSelect: onToggleLabs,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -695,9 +759,12 @@ export function SettingsMenu({
 function ViewSwitch({
   viewMode,
   onSetViewMode,
+  labs = false,
 }: {
   viewMode: "files" | "nodes" | "history" | "captures";
   onSetViewMode: (mode: "files" | "nodes" | "history" | "captures") => void;
+  /** LIVE-4: the Captures tab is a Labs feature. */
+  labs?: boolean;
 }): JSX.Element {
   return (
     <div
@@ -739,15 +806,17 @@ function ViewSwitch({
       >
         History
       </button>
-      <button
-        data-testid="view-captures"
-        role="tab"
-        aria-selected={viewMode === "captures"}
-        data-active={viewMode === "captures"}
-        onClick={() => onSetViewMode("captures")}
-      >
-        Captures
-      </button>
+      {labs && (
+        <button
+          data-testid="view-captures"
+          role="tab"
+          aria-selected={viewMode === "captures"}
+          data-active={viewMode === "captures"}
+          onClick={() => onSetViewMode("captures")}
+        >
+          Captures
+        </button>
+      )}
     </div>
   );
 }

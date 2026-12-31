@@ -1698,3 +1698,20 @@ label[data-testid="open-restore-input"]:active {
   border-radius: var(--ito-radius-md);
   pointer-events: none;
 }
+
+/* LIVE-3: the backup reminder strip in the Library. */
+.ito-backup-reminder {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 1rem;
+  background: var(--ito-warning-bg);
+  color: var(--ito-warning-fg);
+  border-bottom: 1px solid var(--ito-border);
+  font-size: 0.85rem;
+}
+.ito-backup-reminder > span {
+  flex: 1 1 18rem;
+  min-width: 0;
+}

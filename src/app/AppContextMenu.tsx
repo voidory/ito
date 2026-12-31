@@ -1,3 +1,4 @@
+import { isLabsEnabled } from "./labs";
 import { useCallback, useEffect, useState } from "react";
 import { ContextMenuSurface, type ContextMenuEntry } from "./ui/ContextMenu";
 import { Icons } from "./ui/icons";
@@ -49,7 +50,10 @@ function navEntries(): ContextMenuEntry[] {
     { id: "go-files", label: "Files", icon: Icons.files, onSelect: () => press("view-files") },
     { id: "go-nodes", label: "Nodes", icon: Icons.nodes, onSelect: () => press("view-nodes") },
     { id: "go-history", label: "History", icon: Icons.history, onSelect: () => press("view-history") },
-    { id: "go-captures", label: "Captures", icon: Icons.inbox, onSelect: () => press("view-captures") },
+    // LIVE-4: the Captures view is a Labs feature.
+    ...(isLabsEnabled()
+      ? [{ id: "go-captures", label: "Captures", icon: Icons.inbox, onSelect: () => press("view-captures") }]
+      : []),
   ];
 }
 
