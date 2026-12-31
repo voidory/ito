@@ -1,13 +1,24 @@
 # ito
 
-Research PDF reader + source-local annotation + deliberate subject pages +
-concept network. Browser SPA with strict data/app separation behind a pluggable
-storage adapter.
+A research reader that keeps every idea tied to its source: import a paper,
+highlight it, write pages that quote it, and find those pages again from the
+passage, the search box or the concept map.
 
-> Status: a working single-user research reader with annotation, subject pages,
-> a concept map and optional WebDAV sync, under active development. How it is
-> built: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). What is planned:
-> [`docs/plan/README.md`](docs/plan/README.md).
+**Use it:** <https://voidory.github.io/ito/> (runs in your browser; nothing
+you import leaves it).
+
+> **Back up.** Your papers and notes live only in this browser. Settings →
+> Backup… → Export saves an `ito-backup-….ito.zip` file; keep it outside the
+> browser (for example in your Koofr or cloud folder). Settings → Restore…
+> brings it back, on this or another computer. Ito reminds you after 20
+> unsaved changes or 3 days.
+>
+> **Labs** (Settings → Labs features) turns on experimental parts that do not
+> work in a plain browser yet: Koofr sync, phone reading mode and the capture
+> queue.
+
+How it is built: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). What is
+planned: [`docs/plan/README.md`](docs/plan/README.md).
 
 ## Requirements
 
@@ -30,6 +41,8 @@ npx playwright install chromium   # first run only, for e2e
 | `npm run test`          | Run Vitest (unit/integration) once.                 |
 | `npm run test:watch`    | Run Vitest in watch mode.                           |
 | `npm run test:e2e`      | Run Playwright (chromium) real-browser tests.       |
+| `npm run test:smoke`    | The core loop on the Pages build (UI only).         |
+| `npm run build:pages`   | Build for GitHub Pages (base `/ito/`).              |
 | `npm run gen-fixtures`  | Regenerate the PDF test fixtures (see below).        |
 
 ## Test fixtures
