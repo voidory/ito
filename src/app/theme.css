@@ -1715,3 +1715,43 @@ label[data-testid="open-restore-input"]:active {
   flex: 1 1 18rem;
   min-width: 0;
 }
+
+/* LIVE-5: "Is this a new version of a paper you have?" */
+.ito-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ito-z-popover, 1000);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(30, 35, 42, 0.35);
+}
+.ito-replace-confirm {
+  max-width: 32rem;
+  width: 100%;
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem 1.4rem;
+  background: var(--ito-bg-elevated);
+  color: var(--ito-ink);
+  border: 1px solid var(--ito-border);
+  border-radius: var(--ito-radius-lg);
+  box-shadow: var(--ito-shadow-lg);
+}
+.ito-replace-confirm h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.ito-replace-confirm p {
+  margin: 0;
+  line-height: 1.5;
+}
+.ito-replace-confirm-note {
+  color: var(--ito-muted);
+  font-size: 0.88rem;
+}
+.ito-replace-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

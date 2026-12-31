@@ -316,6 +316,8 @@ describe("M13 Test 2 — Quote-to-Rect Re-Anchoring (§1.3)", () => {
     const { InMemoryStorageAdapter } = await import("../test/InMemoryStorageAdapter");
 
     const wb = await Workbench.open(new InMemoryStorageAdapter());
+    // LIVE-5 (B3): the revised draft is an intended re-hydration; the user answers Replace.
+    wb.setReplaceConfirmer(async () => "replace");
     const quote =
       "introduction and apparatus list for the titration experiment procedure steps safety goggles";
 

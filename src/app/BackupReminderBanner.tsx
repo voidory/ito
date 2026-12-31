@@ -42,7 +42,10 @@ export function BackupReminderBanner({
     }
   }, [revisionCount, now]);
 
+  // Only ask the browser about storage when the strip actually shows.
+  const remind = shouldRemind(state, revisionCount, now());
   useEffect(() => {
+    if (!remind) return;
     let live = true;
     void persistentStorageState().then((s) => {
       if (live) setPersistence(s);
@@ -50,9 +53,9 @@ export function BackupReminderBanner({
     return () => {
       live = false;
     };
-  }, []);
+  }, [remind]);
 
-  if (!shouldRemind(state, revisionCount, now())) return null;
+  if (!remind) return null;
   const unsaved = unsavedChanges(state, revisionCount);
   const since =
     state.lastBackupAt == null

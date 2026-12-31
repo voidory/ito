@@ -25,6 +25,8 @@ import { importPdfFiles } from "./pdfImport";
 import { isLabsEnabled, setLabsEnabled } from "./labs";
 import { recordBackup, saveBackupState } from "./backupReminder";
 import { BackupReminderBanner } from "./BackupReminderBanner";
+import { ReplaceConfirmDialog } from "./ReplaceConfirmDialog";
+import type { FuzzyMatchPrompt } from "./workbench";
 
 // Import the two real fixtures so the library has documents to open. One is the
 // 3+ page fixture required for the range-annotation flow.
@@ -140,6 +142,25 @@ export function App(): JSX.Element {
   // LIVE-4 (B2): Koofr sync, phone mode and the capture queue sit behind a
   // device-local Labs switch, off by default.
   const [labs, setLabs] = useState(() => isLabsEnabled());
+
+  // LIVE-5 (B3): a fuzzy identity match on import asks "replace or keep both?".
+  // Questions are answered one at a time; a folder import asks per match.
+  const [replacePrompt, setReplacePrompt] = useState<{
+    prompt: FuzzyMatchPrompt;
+    resolve: (answer: "replace" | "keep-both") => void;
+  } | null>(null);
+  useEffect(() => {
+    if (!wb) return;
+    const previous = wb.setReplaceConfirmer(
+      (prompt) =>
+        new Promise((resolve) => {
+          setReplacePrompt({ prompt, resolve });
+        }),
+    );
+    return () => {
+      wb.setReplaceConfirmer(previous);
+    };
+  }, [wb]);
   const toggleLabs = useCallback(() => {
     setLabs((on) => {
       const next = !on;
@@ -320,6 +341,15 @@ export function App(): JSX.Element {
             />
           )}
 
+          {replacePrompt && (
+            <ReplaceConfirmDialog
+              prompt={replacePrompt.prompt}
+              onAnswer={(answer) => {
+                replacePrompt.resolve(answer);
+                setReplacePrompt(null);
+              }}
+            />
+          )}
           {backupModalOpen && (
             <BackupExportModal
               wb={wb}
