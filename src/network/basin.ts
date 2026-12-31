@@ -83,3 +83,28 @@ export function resolveBasin(
 export function overlapCentroid(a: Basin, b: Basin): { x: number; y: number } {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
+
+/**
+ * STAB-3: is a category DRAWN from its basin on the map? True when it has a
+ * stored `basin`, or when none of its members is visible (so the map shows its
+ * basin ellipse: the stored one, else the deterministic default). Otherwise the
+ * category is drawn as a hull around its visible members, and its basin is not
+ * what the user sees.
+ *
+ * This is the exact inverse of the member-hull branch of `buildScene`
+ * (`scene.ts`), which uses this helper, so the drawn shape and the shape that
+ * drag membership is tested against cannot drift apart. The Workbench uses it
+ * so a drag adds or removes membership only for categories drawn from their
+ * basin (interim rule A3).
+ *
+ * OPEN QUESTION, review decision D3: the long-term membership model for the
+ * map (how hull-drawn categories should gain and lose members) is undecided.
+ * Do not widen this rule until D3 is settled.
+ */
+export function isCategoryDrawnFromBasin(
+  basin: Basin | null | undefined,
+  memberPageIds: readonly string[],
+  isMemberVisible: (pageId: string) => boolean,
+): boolean {
+  return basin != null || !memberPageIds.some(isMemberVisible);
+}

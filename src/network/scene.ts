@@ -28,7 +28,7 @@ import {
   type SquircleBounds,
   type SquirclePoint,
 } from "./squircle";
-import { resolveBasin, type Basin } from "./basin";
+import { isCategoryDrawnFromBasin, resolveBasin, type Basin } from "./basin";
 
 /** Minimal structural node (a subset of the Workbench ConceptNode). */
 export interface SceneNodeInput {
@@ -498,7 +498,7 @@ export function buildScene(graph: SceneGraphInput, options: BuildSceneOptions = 
     }
     let bounds: SquircleBounds;
     let fromBasin: boolean;
-    if (memberPts.length > 0 && cat.basin == null) {
+    if (!isCategoryDrawnFromBasin(cat.basin, cat.memberPageIds, (pid) => posOf(pid) != null)) {
       // Unchanged legacy path: hull around member positions.
       bounds = squircleBounds(memberPts, padding);
       fromBasin = false;

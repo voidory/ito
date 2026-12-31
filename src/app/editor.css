@@ -244,3 +244,25 @@ p.synthesis-callout::before {
    */
   transform-origin: top left;
 }
+
+/* STAB-4 (A4): a website snapshot renders in a sandboxed iframe that fills the
+   reader pane's content box and scrolls itself, so the pane does not scroll. */
+[data-testid="pane-scroll"]:has(> [data-testid="pdf-mount"] > [data-testid="website-snapshot"]) {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-testid="pdf-mount"]:has(> [data-testid="website-snapshot"]) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+[data-testid="website-snapshot"] {
+  display: block;
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  border: 0;
+}

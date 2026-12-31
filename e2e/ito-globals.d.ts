@@ -134,7 +134,7 @@ interface ItoTestApi {
   placeNodeInSubjects(
     pageId: string,
     categoryIds: string[],
-  ): Promise<{ x: number; y: number }>;
+  ): Promise<{ x: number; y: number } | null>;
   // -- M13 (§2.2, FEAT-003) 4-tier hit-testing + workspace routing ----------
   hitTestCanvas(
     point: { x: number; y: number },

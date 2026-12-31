@@ -497,7 +497,7 @@ describe("M13 Test 3 — Bidirectional Spatial Basin Membership (§2.1(3))", () 
 
     // Programmatic placement into BOTH: lands in the overlap centroid, so both
     // basins contain it and membership is [A, B].
-    const placed = await wb.placeNodeInSubjects(node.id, [catA.id, catB.id]);
+    const placed = (await wb.placeNodeInSubjects(node.id, [catA.id, catB.id]))!;
     expect(pointInSubjectBasin(placed, wb.subjectBasin(catA.id)!)).toBe(true);
     expect(pointInSubjectBasin(placed, wb.subjectBasin(catB.id)!)).toBe(true);
     const members = wb

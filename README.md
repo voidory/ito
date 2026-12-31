@@ -4,9 +4,10 @@ Research PDF reader + source-local annotation + deliberate subject pages +
 concept network. Browser SPA with strict data/app separation behind a pluggable
 storage adapter.
 
-> M0 scaffold. The visible READY/ERROR state is a safeguard, not a substitute
-> for runtime tests (spec section 24). See `docs/PLAN.md` and
-> `docs/decisions/`.
+> Status: a working single-user research reader with annotation, subject pages,
+> a concept map and optional WebDAV sync, under active development. How it is
+> built: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). What is planned:
+> [`docs/plan/README.md`](docs/plan/README.md).
 
 ## Requirements
 
@@ -51,9 +52,13 @@ The generated PDFs are committed for test stability.
 ## Layout
 
 - `src/model/` — section-20 data contract types + durable ids.
-- `src/storage/` — `StorageAdapter` interface + `LocalFileStorageAdapter`.
-- `src/app/` — app shell (READY/ERROR state).
+- `src/storage/` — `StorageAdapter` interface + `IndexedDbStorageAdapter` (local) + `KoofrStorageAdapter` (remote WebDAV).
+- `src/app/` — app shell, the headless `Workbench` state core, and the React views.
 - `src/test/` — Vitest tests + fixtures.
 - `e2e/` — Playwright real-browser tests.
 - `scripts/` — fixture generation.
 - `docs/` — decisions (ADRs), plan, backlog, requirement→test map.
+
+**New to the codebase? Read `docs/ARCHITECTURE.md`** — the living core-architecture
+reference (data/app separation, the Workbench observable store, storage adapters,
+sync, the test-API gate). Keep it updated on every structural change.

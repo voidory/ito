@@ -13,6 +13,11 @@ import type { CategoryId, PageId, RelationshipId, RelationshipKind, SourceId } f
 import type { ConceptGraph, Workbench } from "./workbench";
 import { Button, IconButton } from "./ui/primitives";
 import {
+  openNodePageAction,
+  openRelationshipPageAction,
+  openRelationshipWorkspaceAction,
+} from "./nodeActions";
+import {
   BasinWashes,
   mixHex,
   OverlapBleeds,
@@ -329,6 +334,80 @@ export function NodesCanvas({
   const snapRef = useRef(false);
   const camFrame = useRef(0);
 
+  // --- Selection action panels (STAB-2) --------------------------------------
+  // The panels are HTML siblings of the <svg> (HTML inside <svg> is created in
+  // the SVG namespace: no layout, no button semantics). Each one is placed in
+  // shell pixels from the camera group's REAL screen transform, which already
+  // folds in the viewBox, the preserveAspectRatio "meet" letterbox and the
+  // camera FLIP transform, so it tracks what is on screen through pan, zoom,
+  // the camera glide and resizes. Positions are written imperatively so a
+  // camera frame never re-renders the scene. Each panel sits BESIDE the
+  // selected element's on-screen box (hub path / node group), never on top of
+  // it, so the selected element stays clickable (owner decision, PR #20).
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const nodeActionsRef = useRef<HTMLDivElement | null>(null);
+  const hubActionsRef = useRef<HTMLDivElement | null>(null);
+  const panelAnchorsRef = useRef<{
+    node: { x: number; y: number } | null;
+    hub: { x: number; y: number } | null;
+    nodeId: string | null;
+    hubId: string | null;
+  }>({ node: null, hub: null, nodeId: null, hubId: null });
+
+  const placePanels = useCallback((): void => {
+    const shell = shellRef.current;
+    const cam = camRef.current;
+    const svg = svgRef.current;
+    if (!shell || !cam || !svg || typeof cam.getScreenCTM !== "function") return;
+    const m = cam.getScreenCTM();
+    if (!m) return;
+    const shellRect = shell.getBoundingClientRect();
+    const originX = shellRect.left + shell.clientLeft;
+    const originY = shellRect.top + shell.clientTop;
+    const svgRect = svg.getBoundingClientRect();
+    const bounds = {
+      left: svgRect.left - originX,
+      top: svgRect.top - originY,
+      right: svgRect.right - originX,
+      bottom: svgRect.bottom - originY,
+    };
+    const anchors = panelAnchorsRef.current;
+    const pairs: [HTMLDivElement | null, { x: number; y: number } | null, string | null][] = [
+      [
+        nodeActionsRef.current,
+        anchors.node,
+        anchors.nodeId &&
+          `[data-testid="graph-node"][data-page-id="${CSS.escape(anchors.nodeId)}"]`,
+      ],
+      [
+        hubActionsRef.current,
+        anchors.hub,
+        anchors.hubId &&
+          `[data-testid="graph-hub"][data-relationship-id="${CSS.escape(anchors.hubId)}"]`,
+      ],
+    ];
+    for (const [el, pt, selector] of pairs) {
+      if (!el || !pt) continue;
+      // The selected element's on-screen box; falls back to its anchor point.
+      const target = selector ? svg.querySelector(selector) : null;
+      let avoid: PanelRect;
+      if (target) {
+        const r = target.getBoundingClientRect();
+        avoid = {
+          left: r.left - originX,
+          top: r.top - originY,
+          right: r.right - originX,
+          bottom: r.bottom - originY,
+        };
+      } else {
+        const x = m.a * pt.x + m.c * pt.y + m.e - originX;
+        const y = m.b * pt.x + m.d * pt.y + m.f - originY;
+        avoid = { left: x, top: y, right: x, bottom: y };
+      }
+      placeActionPanel(el, avoid, bounds);
+    }
+  }, []);
+
   const applyCam = useCallback((): void => {
     const g = camRef.current;
     const d = dvRef.current;
@@ -342,7 +421,8 @@ export function NodesCanvas({
     } else {
       g.setAttribute("transform", `translate(${tx} ${ty}) scale(${k})`);
     }
-  }, []);
+    placePanels();
+  }, [placePanels]);
 
   const runCam = useCallback((): void => {
     if (camFrame.current) return;
@@ -388,6 +468,19 @@ export function NodesCanvas({
     }
     runCam();
   }, [viewBox, motion, applyCam, runCam]);
+
+  // Re-place the panels after every commit (selection, scene or layout change)
+  // and whenever the shell is resized (the "meet" letterbox moves with it).
+  useLayoutEffect(() => {
+    placePanels();
+  });
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => placePanels());
+    ro.observe(shell);
+    return () => ro.disconnect();
+  }, [placePanels]);
 
   useEffect(
     () => () => {
@@ -748,7 +841,7 @@ export function NodesCanvas({
   };
 
   const onOpenConnectingPage = (relationshipId: string): void => {
-    void wb.developRelationshipPage(relationshipId as RelationshipId).then(bump);
+    openRelationshipPageAction(wb, relationshipId, bump);
   };
 
   // M13 (§2.2, P2): a CLEAN click on a Node-Intersection hub/line opens the full
@@ -758,12 +851,7 @@ export function NodesCanvas({
   const openHubWorkspace = useCallback(
     (relationshipId: string, scenePt?: { x: number; y: number } | null): void => {
       recordDive(relationshipId, scenePt ?? null);
-      void wb
-        .openRelationshipWorkspace(relationshipId as RelationshipId)
-        .then(() => {
-          wb.setViewMode("files");
-          bump();
-        });
+      openRelationshipWorkspaceAction(wb, relationshipId, bump);
     },
     [wb, bump, recordDive],
   );
@@ -798,10 +886,24 @@ export function NodesCanvas({
   const openNodePage = (pageId: string): void => {
     const pos = scene.positions[pageId as PageId] ?? null;
     recordDive(pageId, pos);
-    wb.openNodeWorkspace(pageId as PageId);
-    wb.setViewMode("files");
-    bump();
+    openNodePageAction(wb, pageId, bump);
   };
+
+  // Selection is deliberately ephemeral UI state. Escape clears it without
+  // changing durable network records.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      setSelectedNodeId(null);
+      setSelectedHubId(null);
+      setSelectedCategoryId(null);
+      setSelectedNodeIds([]);
+      setConnectMode(false);
+      setCategoryModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // M13 (§2.2): route a CLEAN background click (<=5px client drag) through the
   // pure 4-tier hit-tester. P1/P2 are normally caught by the node/hub click
@@ -832,9 +934,7 @@ export function NodesCanvas({
       switch (result.kind) {
         case "node":
           recordDive(result.pageId, scene.positions[result.pageId as PageId] ?? scenePt);
-          wb.openNodeWorkspace(result.pageId as PageId);
-          wb.setViewMode("files");
-          bump();
+          openNodePageAction(wb, result.pageId, bump);
           break;
         case "hub":
           openHubWorkspace(result.relationshipId, scenePt);
@@ -949,8 +1049,21 @@ export function NodesCanvas({
       });
   };
 
+  // The scene points the selection action panels are anchored to.
+  const selectedNodeAnchor = selectedNodeId ? scene.positions[selectedNodeId] ?? null : null;
+  const selectedHubAnchor = selectedHubId
+    ? scene.hubs.find((h) => h.relationshipId === selectedHubId)?.center ?? null
+    : null;
+  panelAnchorsRef.current = {
+    node: selectedNodeAnchor,
+    hub: selectedHubAnchor,
+    nodeId: selectedNodeId,
+    hubId: selectedHubId,
+  };
+
   return (
     <div
+      ref={shellRef}
       data-testid="nodes-canvas-shell"
       className="nodes-canvas-shell"
       data-suppress-motion={suppressMotion ? "true" : "false"}
@@ -1101,8 +1214,7 @@ export function NodesCanvas({
         data-zoom={round(zoom)}
         preserveAspectRatio="xMidYMid meet"
         data-suppress-motion={suppressMotion ? "true" : "false"}
-        role="img"
-        aria-label="Concept network"
+        role="presentation"
         onPointerDown={onBackgroundPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(e) => endGesture(e)}
@@ -1407,66 +1519,17 @@ export function NodesCanvas({
             >
               {hub.label}
             </text>
-            {/*
-              A13-M2: develop/open the hub's FULL Connecting Page in the
-              SubjectEditor. Distinct from selecting the hub and from the
-              inline short-label edit below.
-              Clicking lazily creates-or-opens the explanatory subject Page and
-              bumps so the shell re-renders into the editor. Hidden until the
-              hub is hovered or selected/editing (§3.2 declutter).
-            */}
+            {/* The hub label is graphical only. Interactive actions are
+                rendered as accessible DOM controls outside the SVG. */}
             <text
-              className="open-connecting-page"
-              data-testid="open-connecting-page"
-              data-relationship-id={hub.relationshipId}
-              data-pill-visible={pillVisible ? "true" : "false"}
+              className="hub-label"
               x={round(hub.center.x)}
-              y={round(hub.center.y) + 22}
+              y={round(hub.center.y) - 12}
               textAnchor="middle"
-              role="button"
-              style={{
-                opacity: pillVisible ? 1 : 0,
-                pointerEvents: pillVisible ? "auto" : "none",
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => onOpenConnectingPage(hub.relationshipId)}
+              style={{ opacity: pillVisible ? 1 : 0 }}
+              pointerEvents="none"
             >
-              Open connecting page
-            </text>
-            {/* Keep label editing as an explicit action, separate from selection. */}
-            <text
-              className="open-connecting-page"
-              data-testid="open-relationship-workspace"
-              data-relationship-id={hub.relationshipId}
-              x={round(hub.center.x)}
-              y={round(hub.center.y) + 56}
-              textAnchor="middle"
-              role="button"
-              style={{
-                opacity: pillVisible ? 1 : 0,
-                pointerEvents: pillVisible ? "auto" : "none",
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => openHubWorkspace(hub.relationshipId)}
-            >
-              Open workspace
-            </text>
-            <text
-              className="open-connecting-page"
-              data-testid="edit-hub-label"
-              data-relationship-id={hub.relationshipId}
-              x={round(hub.center.x)}
-              y={round(hub.center.y) + 40}
-              textAnchor="middle"
-              role="button"
-              style={{
-                opacity: pillVisible ? 1 : 0,
-                pointerEvents: pillVisible ? "auto" : "none",
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => onHubClick(hub.relationshipId)}
-            >
-              Edit label
+              {hub.label}
             </text>
           </g>
           );
@@ -1515,6 +1578,7 @@ export function NodesCanvas({
             style={{ cursor: "grab" }}
             onPointerDown={(e) => onNodePointerDown(e, node.pageId)}
             onClick={() => onNodeClick(node.pageId)}
+            onDoubleClick={() => openNodePage(node.pageId)}
             onMouseEnter={() => setHoveredNode(node.pageId)}
             onMouseLeave={() =>
               setHoveredNode((cur) => (cur === node.pageId ? null : cur))
@@ -1573,8 +1637,167 @@ export function NodesCanvas({
       </g>
       </g>
       </svg>
+
+      {/* Keyboard-accessible graph hit targets. They are visually hidden so
+          the network remains clean; the visible action row handles the selected
+          entity's actual operations. */}
+      <div className="nodes-accessible-controls" aria-label="Concept network controls">
+        {scene.nodes.map((node) => (
+          <button
+            key={`a11y-node-${node.pageId}`}
+            type="button"
+            aria-label={`Select node ${node.title}`}
+            onClick={() => onNodeClick(node.pageId)}
+            onDoubleClick={() => openNodePage(node.pageId)}
+          />
+        ))}
+        {scene.hubs.map((hub) => (
+          <button
+            key={`a11y-hub-${hub.relationshipId}`}
+            type="button"
+            aria-label={`Select connection ${hub.label || "connection"}`}
+            onClick={() => {
+              setSelectedHubId(hub.relationshipId);
+              setSelectedNodeId(null);
+              setSelectedCategoryId(null);
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Selected graph actions live outside the SVG so they are real,
+          keyboard-focusable DOM controls rather than interactive SVG content. */}
+      {selectedNodeId && selectedNodeAnchor && (
+        <div
+          ref={nodeActionsRef}
+          data-testid="selected-node-actions"
+          className="nodes-selection-actions"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span className="nodes-selection-label">
+            {scene.nodes.find((n) => n.pageId === selectedNodeId)?.title ?? "Node"}
+          </span>
+          <button
+            type="button"
+            data-testid="selected-node-open-page"
+            onClick={() => openNodePage(selectedNodeId)}
+          >
+            Open page
+          </button>
+          <button
+            type="button"
+            data-testid="selected-node-clear"
+            aria-label="Clear node selection"
+            onClick={() => setSelectedNodeId(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {selectedHubId && selectedHubAnchor && (
+        <div
+          ref={hubActionsRef}
+          data-testid="selected-hub-actions"
+          className="nodes-selection-actions"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span className="nodes-selection-label">Connection</span>
+          <button
+            type="button"
+            data-testid="selected-hub-open-page"
+            onClick={() => onOpenConnectingPage(selectedHubId)}
+          >
+            Open connecting page
+          </button>
+          <button
+            type="button"
+            data-testid="selected-hub-open-workspace"
+            onClick={() => openHubWorkspace(selectedHubId)}
+          >
+            Open workspace
+          </button>
+          <button
+            type="button"
+            data-testid="selected-hub-edit-label"
+            onClick={() => onHubClick(selectedHubId)}
+          >
+            Edit label
+          </button>
+          <button
+            type="button"
+            data-testid="selected-hub-clear"
+            aria-label="Clear hub selection"
+            onClick={() => setSelectedHubId(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
+}
+
+/** Gap (CSS px) between a selected element's box and its action panel. */
+const PANEL_GAP_PX = 8;
+/** Minimum inset (CSS px) of an action panel from the canvas edge. */
+const PANEL_MARGIN_PX = 4;
+
+/** A rectangle in shell pixels. */
+interface PanelRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Place a selection action panel BESIDE the selected element's box `avoid`
+ * (shell pixels), never on top of it, so the selected element stays
+ * clickable: below it, centred on it, if that fits inside the canvas; else
+ * above; else to the right or left, vertically centred. If no side fits, it
+ * goes below, clamped inside the canvas (it may then overlap). Always kept
+ * inside the canvas.
+ */
+function placeActionPanel(el: HTMLElement, avoid: PanelRect, bounds: PanelRect): void {
+  // Measure at the origin so a previous position never narrows the panel.
+  el.style.left = "0px";
+  el.style.top = "0px";
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  const minLeft = bounds.left + PANEL_MARGIN_PX;
+  const maxLeft = Math.max(minLeft, bounds.right - PANEL_MARGIN_PX - w);
+  const minTop = bounds.top + PANEL_MARGIN_PX;
+  const maxTop = Math.max(minTop, bounds.bottom - PANEL_MARGIN_PX - h);
+  const clampLeft = (v: number): number => Math.min(maxLeft, Math.max(minLeft, v));
+  const clampTop = (v: number): number => Math.min(maxTop, Math.max(minTop, v));
+  const cx = (avoid.left + avoid.right) / 2;
+  const cy = (avoid.top + avoid.bottom) / 2;
+
+  const below = avoid.bottom + PANEL_GAP_PX;
+  const above = avoid.top - PANEL_GAP_PX - h;
+  const right = avoid.right + PANEL_GAP_PX;
+  const leftSide = avoid.left - PANEL_GAP_PX - w;
+  let left: number;
+  let top: number;
+  if (below <= maxTop) {
+    top = below;
+    left = clampLeft(cx - w / 2);
+  } else if (above >= minTop) {
+    top = above;
+    left = clampLeft(cx - w / 2);
+  } else if (right <= maxLeft) {
+    left = right;
+    top = clampTop(cy - h / 2);
+  } else if (leftSide >= minLeft) {
+    left = leftSide;
+    top = clampTop(cy - h / 2);
+  } else {
+    top = clampTop(below);
+    left = clampLeft(cx - w / 2);
+  }
+  el.style.left = `${round(left)}px`;
+  el.style.top = `${round(top)}px`;
 }
 
 /** Vertical spacing between stacked N06 placeholders (presentation only). */

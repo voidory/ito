@@ -95,6 +95,7 @@ import {
 } from "../pdf";
 import {
   deriveHubBlendColor,
+  isCategoryDrawnFromBasin,
   neighborhood as computeNeighborhood,
   pointInSubjectBasin,
   resolveBasin,
@@ -184,9 +185,16 @@ function deriveCaptureTitle(text: string): string {
 }
 
 /**
- * Sanitize a website snapshot's bytes at import time (A15, D11). Decodes as
- * UTF-8, strips script/style blocks, inline event handlers, and javascript:
- * URLs, then re-encodes. Pure + DOM-free so it runs in the headless workbench.
+ * Cosmetic clean-up of a website snapshot's bytes at import time (A15, D11).
+ * Decodes as UTF-8, strips script/style blocks, inline event handlers, and
+ * javascript: URLs, then re-encodes. Pure + DOM-free so it runs in the
+ * headless workbench. Its output is the stored bytes and feeds versionHash, so
+ * its behaviour must not change casually.
+ *
+ * This is NOT a security boundary: regexes cannot parse HTML, and payloads such
+ * as `<img/onerror=…>` pass straight through. STAB-4 (A4): the boundary is the
+ * sandboxed, CSP-locked iframe the snapshot renders in (SourcePane's
+ * website-snapshot block).
  */
 function sanitizeSnapshotBytes(bytes: Uint8Array): Uint8Array {
   const html = new TextDecoder().decode(bytes);
@@ -773,6 +781,23 @@ export class Workbench {
   private lastSyncedRevision: number | null = null;
   private syncReason: string | undefined = undefined;
 
+  /**
+   * P4 (observable store) subscribers. The React binding (useWorkbench) calls
+   * {@link subscribe} and re-reads {@link snapshot} whenever we {@link notify}.
+   * Every committed mutation funnels through persist() (durable writes) or a
+   * transient view setter, and BOTH call notify(), so a missed/forgotten manual
+   * refresh can no longer leave the UI showing stale data.
+   */
+  private readonly listeners = new Set<() => void>();
+  /**
+   * Cached immutable snapshot. useSyncExternalStore requires getSnapshot() to
+   * return a STABLE reference between notifications (returning a fresh object
+   * every call makes React loop forever). We rebuild this lazily on the first
+   * read after a notify() invalidates it (set to null), and hand back the same
+   * reference until the next mutation.
+   */
+  private snapshotCache: WorkbenchState | null = null;
+
   private constructor(
     private readonly storage: StorageAdapter,
     data: BrainData,
@@ -896,10 +921,43 @@ export class Workbench {
     await this.persist();
   }
 
+  // -- observable store (P4) ------------------------------------------------
+
+  /**
+   * Subscribe to state changes. Returns an unsubscribe function. Designed for
+   * React's useSyncExternalStore: paired with {@link snapshot} as getSnapshot.
+   * Bound so it can be passed directly as `wb.subscribe` without losing `this`.
+   */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /**
+   * Invalidate the cached snapshot and notify every subscriber. Called by
+   * persist() (all durable mutations) and by the transient view setters, so the
+   * UI refreshes on every committed change without a hand-propagated bump().
+   * Public so the React binding's backward-compat `bump()` can re-notify; it is
+   * safe/idempotent to call redundantly (React coalesces the resulting renders).
+   */
+  notify(): void {
+    this.snapshotCache = null;
+    for (const listener of this.listeners) listener();
+  }
+
   // -- snapshot -------------------------------------------------------------
 
-  snapshot(): WorkbenchState {
-    return {
+  /**
+   * An immutable view of the current state. The reference is STABLE between
+   * mutations (cached) so it is safe as a useSyncExternalStore getSnapshot;
+   * notify() invalidates the cache so the next read reflects the change.
+   * Bound so it can be passed directly as `wb.snapshot`.
+   */
+  snapshot = (): WorkbenchState => {
+    if (this.snapshotCache) return this.snapshotCache;
+    this.snapshotCache = {
       brainId: this.data.manifest.brainId,
       sources: this.data.sources,
       pages: this.data.pages,
@@ -916,7 +974,8 @@ export class Workbench {
       openPageKind: this.openPageKind(),
       intersectionAspects: this.intersectionAspects(),
     };
-  }
+    return this.snapshotCache;
+  };
 
   /** Raw underlying data (read-only use — tests assert invariants on it). */
   rawData(): BrainData {
@@ -2117,6 +2176,7 @@ export class Workbench {
   async stageImport(bundle: Uint8Array | string): Promise<StagedImport> {
     const staged = await stageImportCodec(bundle);
     this.stagedImport = staged;
+    this.notify();
     return staged;
   }
 
@@ -2128,6 +2188,7 @@ export class Workbench {
   /** Discard any held staged import without committing (Cancel). */
   clearStagedImport(): void {
     this.stagedImport = null;
+    this.notify();
   }
 
   /**
@@ -2172,6 +2233,10 @@ export class Workbench {
     }
     await this.refreshBinaryAvailability();
     this.stagedImport = null;
+    // P4: this path swaps `this.data` directly (it does NOT go through
+    // persist()), so notify subscribers itself — otherwise the UI would only
+    // refresh via a call-site bump(), the fragility P4 removes.
+    this.notify();
     return { committed: true };
   }
 
@@ -2303,6 +2368,7 @@ export class Workbench {
   /** Open one document in the reading workspace (double-click/tap). */
   openSource(sourceId: SourceId): void {
     this.openSourceIds = [sourceId];
+    this.notify();
   }
 
   /**
@@ -2311,6 +2377,7 @@ export class Workbench {
    */
   openTogether(sourceIds: readonly SourceId[]): void {
     this.openSourceIds = [...sourceIds];
+    this.notify();
   }
 
   /**
@@ -2322,21 +2389,25 @@ export class Workbench {
   ensureSourceOpen(sourceId: SourceId): void {
     if (this.openSourceIds.includes(sourceId)) return;
     this.openSourceIds = [...this.openSourceIds, sourceId];
+    this.notify();
   }
 
   closeWorkspace(): void {
     this.openSourceIds = [];
     this.openSubjectPageId = null;
+    this.notify();
   }
 
   /** Open a subject page for composition. Does NOT close any open source. */
   openSubjectPage(pageId: PageId): void {
     this.openSubjectPageId = pageId;
+    this.notify();
   }
 
   /** Close the open subject page, leaving any open source reader in place. */
   closeSubjectPage(): void {
     this.openSubjectPageId = null;
+    this.notify();
   }
 
   // -- highlights tab / motion ---------------------------------------------
@@ -2344,10 +2415,12 @@ export class Workbench {
   /** Open/close the highlights tab. Closed reserves ZERO sidebar width (R18). */
   setHighlightsTabOpen(open: boolean): void {
     this.highlightsTabOpen = open;
+    this.notify();
   }
 
   setSuppressMotion(suppress: boolean): void {
     this.suppressMotion = suppress;
+    this.notify();
   }
 
   /**
@@ -2362,6 +2435,7 @@ export class Workbench {
   /** Switch the top-level Files/Nodes view. View state only — no record write. */
   setViewMode(mode: ViewMode): void {
     this.view = mode;
+    this.notify();
   }
 
   /**
@@ -2381,6 +2455,7 @@ export class Workbench {
    */
   setFocusedPageId(pageId: PageId | null): void {
     this.focusedPage = pageId;
+    this.notify();
   }
 
   /**
@@ -2396,6 +2471,7 @@ export class Workbench {
   /** Toggle the Nodes view by setting the formal viewMode (view state only). */
   setNodesViewActive(active: boolean): void {
     this.view = active ? "nodes" : "files";
+    this.notify();
   }
 
   /**
@@ -2502,6 +2578,7 @@ export class Workbench {
       ...this.workspaceLayout,
       paneWidths: { ...this.workspaceLayout.paneWidths, [slotId]: clamped },
     };
+    this.notify();
   }
 
   /** The flex-grow weight for a pane slot (defaults to 1). */
@@ -2517,6 +2594,7 @@ export class Workbench {
    */
   setLinesVisible(visible: boolean): void {
     this.workspaceLayout = { ...this.workspaceLayout, linesVisible: visible };
+    this.notify();
   }
 
   linesVisible(): boolean {
@@ -2545,6 +2623,7 @@ export class Workbench {
     // configuration is preserved across the swap (R19).
     const prevWeight = this.workspaceLayout.paneWidths[fromSourceId];
     if (prevWeight != null) this.setPaneWidth(toSourceId, prevWeight);
+    this.notify();
   }
 
   /**
@@ -2562,6 +2641,7 @@ export class Workbench {
     const [moved] = next.splice(idx, 1);
     next.unshift(moved!);
     this.openSourceIds = next;
+    this.notify();
   }
 
   // -- library category scope ----------------------------------------------
@@ -2573,6 +2653,7 @@ export class Workbench {
    */
   setCategoryScope(category: string | null): void {
     this.activeCategoryScope = category;
+    this.notify();
   }
 
   categoryScope(): string | null {
@@ -3983,18 +4064,34 @@ export class Workbench {
    * against real Subject basins; membership of a Subject's own Subject Page /
    * master page is never auto-mutated here (those are not Observation Nodes
    * resting in the territory).
+   *
+   * STAB-3 (interim rule A3; the long-term model is review decision D3): only
+   * categories DRAWN from their basin ({@link isCategoryDrawnFromBasin}: a
+   * stored basin, or no visible member) gain or lose members here. A category
+   * drawn as a hull around its visible members is left exactly as it is, since
+   * its basin is not the shape the user sees.
    */
   async syncNodeBasinMembership(
     pageId: PageId,
     pos: { x: number; y: number },
   ): Promise<void> {
     const categories = this.data.categories;
+    // A member is visible on the map when its page exists and is not hidden,
+    // matching the nodes buildScene places (conceptGraph minus hidden nodes).
+    const pageIds = new Set<string>(this.data.pages.map((p) => p.id));
+    const hiddenPageIds = new Set<string>(this.data.presentation.hiddenPageIds);
+    const isMemberVisible = (id: string): boolean =>
+      pageIds.has(id) && !hiddenPageIds.has(id);
     const containing = new Set<CategoryId>();
+    const drawnFromBasin = new Set<CategoryId>();
     categories.forEach((cat, index) => {
+      if (!isCategoryDrawnFromBasin(cat.basin, cat.memberPageIds, isMemberVisible)) return;
+      drawnFromBasin.add(cat.id);
       const basin = resolveBasin(cat.basin, index, categories.length);
       if (pointInSubjectBasin(pos, basin)) containing.add(cat.id);
     });
     for (const cat of categories) {
+      if (!drawnFromBasin.has(cat.id)) continue;
       const isMember = cat.memberPageIds.includes(pageId);
       const shouldBeMember = containing.has(cat.id);
       if (shouldBeMember && !isMember) {
@@ -4009,14 +4106,20 @@ export class Workbench {
    * M13 (§2.1(3)) the inverse of {@link syncNodeBasinMembership}: when a node's
    * Subject membership is set PROGRAMMATICALLY (table / menu), place its `[x,y]`
    * inside the target basin (or the centroid of the A∩B overlap zone for two
-   * Subjects) by writing a durable `nodePosition`, then reconcile membership so
-   * the spatial and set-membership views agree. The node is added to EXACTLY
-   * `categoryIds`. Returns the placed position.
+   * Subjects) by writing a durable `nodePosition`, then reconcile membership
+   * through {@link syncNodeBasinMembership}. Membership therefore follows its
+   * interim rule (STAB-3, A3; review decision D3 stays open): only categories
+   * drawn from their basin are changed, so a hull-drawn target category is not
+   * changed by placement. Returns the placed position.
+   *
+   * STAB-3: when the computed point is not inside EVERY target basin (e.g. two
+   * basins that do not overlap), nothing is moved or changed and `null` is
+   * returned.
    */
   async placeNodeInSubjects(
     pageId: PageId,
     categoryIds: readonly CategoryId[],
-  ): Promise<{ x: number; y: number }> {
+  ): Promise<{ x: number; y: number } | null> {
     const cats = this.data.categories;
     const basins = categoryIds
       .map((id) => {
@@ -4040,6 +4143,7 @@ export class Workbench {
       }
       target = { x: sx / basins.length, y: sy / basins.length };
     }
+    if (!basins.every((b) => pointInSubjectBasin(target, b))) return null;
     await this.setNodePosition(pageId, target.x, target.y);
     await this.syncNodeBasinMembership(pageId, target);
     return target;
@@ -4294,6 +4398,7 @@ export class Workbench {
     kind: IntersectionRelationshipKind,
   ): void {
     this.intersectionRelationshipKinds.set(pageId, kind);
+    this.notify();
   }
 
   /**
@@ -5349,12 +5454,16 @@ export class Workbench {
       this.syncState = "up-to-date";
       this.lastSyncedRevision = publicationRevision;
       this.syncReason = undefined;
+      // P4: the sync badge reads syncStatus(); notify so it reflects the new
+      // state without a call-site bump().
+      this.notify();
       return this.syncStatus();
     } catch (err) {
       // A failure BEFORE step 3 leaves the prior remote pointer intact (we never
       // touched it). Surface the failure without advancing lastSyncedRevision.
       this.syncState = "offline";
       this.syncReason = err instanceof Error ? err.message : String(err);
+      this.notify();
       return this.syncStatus();
     }
   }
@@ -5376,6 +5485,7 @@ export class Workbench {
       if (!pointer) {
         this.syncState = "offline";
         this.syncReason = "no remote pointer (current-revision.json absent)";
+        this.notify();
         return this.syncStatus();
       }
 
@@ -5383,6 +5493,7 @@ export class Workbench {
       if (snapshotJson === null) {
         this.syncState = "stale";
         this.syncReason = `remote snapshot rev-${pointer.publicationRevision} missing`;
+        this.notify();
         return this.syncStatus();
       }
 
@@ -5391,6 +5502,7 @@ export class Workbench {
       if (actualHash !== pointer.snapshotHash) {
         this.syncState = "stale";
         this.syncReason = "remote snapshot failed integrity verification";
+        this.notify();
         return this.syncStatus();
       }
 
@@ -5402,6 +5514,7 @@ export class Workbench {
         this.clearStagedImport();
         this.syncState = "stale";
         this.syncReason = `remote snapshot rejected: ${staged.reason}`;
+        this.notify();
         return this.syncStatus();
       }
 
@@ -5412,12 +5525,18 @@ export class Workbench {
       this.syncState = "up-to-date";
       this.lastSyncedRevision = pointer.publicationRevision;
       this.syncReason = undefined;
+      // P4: this success path swaps `this.data` directly (NOT via persist), and
+      // clearStagedImport() above notified BEFORE the swap. Notify now, after
+      // the swap + sync-state update, so subscribers rebuild from the new brain
+      // and the refreshed syncStatus — without relying on a call-site bump().
+      this.notify();
       return this.syncStatus();
     } catch (err) {
       // A20: any interruption/corruption leaves this.data untouched.
       this.clearStagedImport();
       this.syncState = "offline";
       this.syncReason = err instanceof Error ? err.message : String(err);
+      this.notify();
       return this.syncStatus();
     }
   }
@@ -5665,10 +5784,21 @@ export class Workbench {
     // second write and clobber it with a stale snapshot. Each queued task reads
     // the LATEST `this.data` at execution time so writes compose instead of
     // racing. A rejection does not break the chain for subsequent saves.
+    // P4: the in-memory mutation that led here is already applied to
+    // `this.data`, so refresh subscribers immediately — the UI reflects the
+    // change without waiting for the (async) write to land.
+    this.notify();
     const run = this.saveQueue.then(() => this.persistNow());
     // Swallow rejections on the chain tail so one failed save cannot reject the
     // next caller's queued promise; the real error is still surfaced via `run`.
     this.saveQueue = run.catch(() => undefined);
+    // P4: notify again once the write settles so saveError (set/cleared in
+    // persistNow) and the advanced revision are reflected. Fires on both
+    // success and failure; never rejects this tail.
+    void run.then(
+      () => this.notify(),
+      () => this.notify(),
+    );
     return run;
   }
 
