@@ -584,6 +584,8 @@ export function Reader({
       >
         {leftSidebarOpen && !narrow && (
           <LeftSidebar
+            wb={wb}
+            sourceId={openSourceIds[0] ?? null}
             doc={paneCommandsRef.current?.getDoc() ?? null}
             pageCount={nav.pageCount}
             currentPage={nav.page}

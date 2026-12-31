@@ -326,6 +326,56 @@ async function makeMath() {
   return pdf.save();
 }
 
+/**
+ * TOC fixture: an 8-page "book" whose printed page 1 is PDF page 4 (a title
+ * page, a contents page and a preface come first). Its contents page has one
+ * wrong number (Methods says 3; it starts on printed page 4), one heading that
+ * no page carries (Appendix) and one number past the end (Acknowledgements).
+ */
+async function makeContents() {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const black = rgb(0, 0, 0);
+  const pageWith = (heading, body, folio) => {
+    const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    if (heading) page.drawText(heading, { x: MARGIN, y: PAGE_HEIGHT - MARGIN, size: 20, font: bold, color: black });
+    let y = PAGE_HEIGHT - MARGIN - 40;
+    for (const para of body) {
+      y = drawWrapped(page, font, para, { x: MARGIN, y, size: 12, maxWidth: PAGE_WIDTH - MARGIN * 2, lineGap: 4 });
+      y -= 12;
+    }
+    if (folio) page.drawText(folio, { x: PAGE_WIDTH / 2, y: MARGIN / 2, size: 10, font, color: black });
+    return page;
+  };
+  pageWith("A Field Guide to Lichens", ["Rowan Example", "A fixture for contents links in the ito reader."], null);
+  const toc = pageWith("Contents", [], "ii");
+  const lines = [
+    ["Preface", "iii"],
+    ["1 Introduction", "1"],
+    ["2 Methods", "3"],
+    ["3 Results", "5"],
+    ["Appendix", "4"],
+    ["Acknowledgements", "9"],
+  ];
+  lines.forEach(([title, folio], i) => {
+    const y = PAGE_HEIGHT - MARGIN - 50 - i * 28;
+    const right = PAGE_WIDTH - MARGIN;
+    const fw = font.widthOfTextAtSize(folio, 13);
+    const tw = font.widthOfTextAtSize(title, 13);
+    const dotW = font.widthOfTextAtSize(".", 13);
+    const dots = ".".repeat(Math.max(3, Math.floor((right - fw - 8 - (MARGIN + tw + 8)) / dotW)));
+    toc.drawText(`${title} ${dots} ${folio}`, { x: MARGIN, y, size: 13, font, color: black });
+  });
+  pageWith("Preface", ["Lichens are partnerships between a fungus and an alga, written up here as a test."], "iii");
+  pageWith("1 Introduction", ["Crustose lichens grow flat on bark and rock surfaces."], "1");
+  pageWith(null, ["Foliose lichens have leafy lobes that lift from the surface."], "2");
+  pageWith(null, ["Fruticose lichens branch like small shrubs."], "3");
+  pageWith("2 Methods", ["Quadrats of one square metre were surveyed on oak bark."], "4");
+  pageWith("3 Results", ["Forty two species were recorded across the quadrats."], "5");
+  return pdf.save();
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   // `npm run gen-fixtures -- math` regenerates only the math fixture.
@@ -336,6 +386,7 @@ async function main() {
     ["sample-rotated.pdf", makeRotated],
     ["sample-12page-figure.pdf", makeTwelvePageFigure],
     ["sample-math.pdf", makeMath],
+    ["sample-contents.pdf", makeContents],
   ]
     .filter(([name]) => !only || name.includes(only))
     .map(([name, make]) => [name, make()]);

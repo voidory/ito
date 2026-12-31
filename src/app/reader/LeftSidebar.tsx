@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { IconButton } from "../ui/primitives";
+import type { SourceId } from "../../model";
+import type { Workbench } from "../workbench";
+import { ContentsList } from "./ContentsList";
+import { useContentsLinks } from "./useContentsLinks";
 
 /**
  * M9 (FEAT-002 2) the LEFT reader sidebar, toggled by the toolbar's left
@@ -11,6 +15,8 @@ import { IconButton } from "../ui/primitives";
  *    page is outlined; clicking a thumbnail jumps the reader to that page.
  *  - Outline: the pdf.js document outline (getOutline). The tab is HIDDEN
  *    entirely when the document has no outline.
+ *  - Contents (TOC-3): the paper's printed contents page, each entry checked
+ *    against the page it names, with links the person can set by hand.
  *
  * It is presentation-only: all navigation flows back through {@link onJump}.
  */
@@ -24,18 +30,24 @@ interface OutlineEntry {
 }
 
 export function LeftSidebar({
+  wb,
+  sourceId,
   doc,
   pageCount,
   currentPage,
   onJump,
 }: {
+  /** TOC-3: without a Workbench and source there is no Contents tab. */
+  wb?: Workbench | undefined;
+  sourceId?: SourceId | null | undefined;
   doc: PDFDocumentProxy | null;
   pageCount: number;
   currentPage: number;
   onJump: (pageNumber: number) => void;
 }): JSX.Element {
   const [outline, setOutline] = useState<OutlineEntry[] | null>(null);
-  const [tab, setTab] = useState<"thumbnails" | "outline">("thumbnails");
+  const [tab, setTab] = useState<"thumbnails" | "outline" | "contents">("thumbnails");
+  const contents = useContentsLinks(wb ?? null, sourceId ?? null, doc);
 
   // Load the document outline once per document; a null/empty outline hides the
   // Outline tab entirely.
@@ -93,8 +105,29 @@ export function LeftSidebar({
             ☰
           </IconButton>
         )}
+        {wb && sourceId && (
+          <IconButton
+            label="Contents"
+            data-testid="left-tab-contents"
+            pressed={tab === "contents"}
+            role="tab"
+            aria-selected={tab === "contents"}
+            onClick={() => setTab("contents")}
+          >
+            §
+          </IconButton>
+        )}
       </div>
 
+      {tab === "contents" && wb && sourceId && (
+        <ContentsList
+          wb={wb}
+          sourceId={sourceId}
+          links={contents}
+          currentPage={currentPage}
+          onJump={onJump}
+        />
+      )}
       {tab === "thumbnails" && (
         <ThumbnailStrip doc={doc} pageCount={pageCount} currentPage={currentPage} onJump={onJump} />
       )}

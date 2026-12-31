@@ -157,6 +157,18 @@ function coreWords(title: string): string[] {
   return words.slice(0, 8);
 }
 
+const paddedCache = new WeakMap<readonly string[], readonly string[]>();
+
+/** Normalized page texts, padded for whole-word search; once per array. */
+function paddedTexts(pageTexts: readonly string[]): readonly string[] {
+  let hit = paddedCache.get(pageTexts);
+  if (!hit) {
+    hit = pageTexts.map((t) => ` ${normalize(t)} `);
+    paddedCache.set(pageTexts, hit);
+  }
+  return hit;
+}
+
 /** Stable identity of a contents line: its page and normalized title. */
 export function contentsKey(onPage: number, title: string): string {
   return `${onPage}:${normalize(title)}`;
@@ -184,7 +196,7 @@ export function resolveContentsLinks(
   pageLabels: readonly string[] | null,
 ): ResolvedContentsLink[] {
   const pageCount = pageTexts.length;
-  const padded = pageTexts.map((t) => ` ${normalize(t)} `);
+  const padded = paddedTexts(pageTexts);
   const contentsPages = new Set([...entries.map((e) => e.onPage), ...manual.map((m) => m.onPage)]);
   const labels = pageLabels?.some((l, i) => l !== String(i + 1)) ? pageLabels : null;
 

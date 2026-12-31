@@ -706,6 +706,9 @@ export interface FuzzyMatchPrompt {
 export type ReplaceConfirmer = (prompt: FuzzyMatchPrompt) => Promise<"replace" | "keep-both">;
 
 /** Fuzzy tiers can match a different paper; exact bytes and DOI/ISBN cannot. */
+/** TOC-2 a stable empty list, so React memo dependencies stay equal. */
+const NO_CONTENTS_LINKS: readonly ContentsLink[] = [];
+
 export function isFuzzyTier(tier: MatchTier | undefined): boolean {
   return tier === "textbook" || tier === "revised-draft";
 }
@@ -1614,7 +1617,7 @@ export class Workbench {
    */
   /** TOC-2 the contents links the person set by hand for a source. */
   contentsLinksFor(sourceId: SourceId): readonly ContentsLink[] {
-    return this.data.sources.find((s) => s.id === sourceId)?.contentsLinks ?? [];
+    return this.data.sources.find((s) => s.id === sourceId)?.contentsLinks ?? NO_CONTENTS_LINKS;
   }
 
   /**
