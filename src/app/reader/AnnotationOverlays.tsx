@@ -113,12 +113,22 @@ export function SelectionToolbar({
   toolbar,
   onCommit,
   onDismiss,
+  onLinkToPage,
+  pageCount,
 }: {
   toolbar: ToolbarState;
   onCommit: (style: AnnotationStyle) => void;
   onDismiss: () => void;
+  /** TOC-4 make the selected text a contents link to a page (PDFs only). */
+  onLinkToPage?: ((targetPage: number) => void) | undefined;
+  pageCount?: number | undefined;
 }): JSX.Element {
   const [color, setColor] = useState<HighlightColor>("yellow");
+  const [linking, setLinking] = useState(false);
+  const [linkDraft, setLinkDraft] = useState("");
+  const linkTarget = Number(linkDraft);
+  const linkValid =
+    Number.isInteger(linkTarget) && linkTarget >= 1 && (pageCount == null || linkTarget <= pageCount);
   const TOOLBAR_WIDTH = 260;
   return (
     <Popover
@@ -156,6 +166,33 @@ export function SelectionToolbar({
           />
         ))}
       </div>
+      {onLinkToPage && !linking && (
+        <button data-testid="selection-link-page" onClick={() => setLinking(true)}>
+          Link to page…
+        </button>
+      )}
+      {onLinkToPage && linking && (
+        <form
+          className="ito-selection-link-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (linkValid) onLinkToPage(linkTarget);
+          }}
+        >
+          <input
+            data-testid="selection-link-page-input"
+            aria-label={`Page to link to (1 to ${pageCount ?? "end"})`}
+            inputMode="numeric"
+            placeholder="page"
+            autoFocus
+            value={linkDraft}
+            onChange={(e) => setLinkDraft(e.target.value.replace(/[^0-9]/g, ""))}
+          />
+          <button data-testid="selection-link-page-confirm" type="submit" disabled={!linkValid}>
+            Link
+          </button>
+        </form>
+      )}
       <button data-testid="dismiss-toolbar" aria-label="Dismiss" onClick={onDismiss}>
         ×
       </button>

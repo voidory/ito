@@ -11,3 +11,6 @@ settled early. Add friction found while using ito here too.
 - **Test-API chunk in a normal build** (STAB, Q7): emitted but never loaded. Options: exclude it from the build; leave. Meanwhile: unchanged.
 - **Map membership gaps** (STAB-3, D3): the interim rule leaves hull-drawn categories untouched by drags. Decide the long-term model with the map redesign.
 - **Node action panel covers the node's label** (STAB-2, cosmetic): with the map redesign.
+- **Contents entries that wrap onto two lines** (TOC-1): the second line carries the number and only it is detected, under a partial title. Options: join a line without a number to the next one; leave. Meanwhile: a hand-made link fixes a single entry.
+- **PDFs with a built-in outline** (TOC-3): the Outline tab (pdf.js bookmarks) and the Contents tab (printed page) are separate. Options: check outline targets the same way; merge the tabs; leave. Meanwhile: both tabs.
+- **Contents checking past page 1500** (TOC-3): pages beyond are not read, so their entries show "not checked". Options: read on demand; raise the cap. Meanwhile: unchanged.

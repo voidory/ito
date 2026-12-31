@@ -26,6 +26,9 @@ import {
   type Workbench,
 } from "../workbench";
 import { type ActiveTool } from "./ReaderToolbar";
+import { useContentsLinks } from "./useContentsLinks";
+import { drawContentsLinks } from "./contentsOverlay";
+import { parseContentsLine } from "../../pdf/contents";
 import {
   anchorRectFrom,
   clampZoom,
@@ -112,6 +115,11 @@ export function SourcePane({
   // controller for THIS source, so switching sources cancels obsolete work.
   const ingestionControllerRef = useRef<IngestionController | null>(null);
   const [ready, setReady] = useState(false);
+  // TOC-4 the checked contents links, drawn on the contents page itself.
+  const contentsLinks = useContentsLinks(wb, sourceId, ready ? docRef.current : null);
+  const contentsLinksRef = useRef(contentsLinks);
+  contentsLinksRef.current = contentsLinks;
+  const goToPageRef = useRef<(pageNumber: number) => void>(() => {});
   const [toolbar, setToolbar] = useState<ToolbarState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [rangeMode, setRangeMode] = useState(false);
@@ -204,6 +212,8 @@ export function SourcePane({
       // longer does a linear pages.find per page of its range.
       drawAnnotation(view, pagesRef.current, suppressMotion, false, resolvePageByIndex);
     }
+    // TOC-4 a lazily rendered page may have rebuilt its stage: repaint links.
+    drawContentsLinks(pagesRef.current, contentsLinksRef.current, (n) => goToPageRef.current(n));
     // FEAT-002 (2.2a) re-apply the active accent outline after a redraw removed
     // and recreated the fragments.
     const sel = selectedRef.current;
@@ -1275,6 +1285,46 @@ export function SourcePane({
     const page = resolvePageByIndex(pageNumber - 1);
     page?.container.scrollIntoView({ behavior: "auto", block: "start" });
   }, [resolvePageByIndex]);
+  goToPageRef.current = goToPage;
+
+  // TOC-4 paint the contents-page links whenever they change.
+  useEffect(() => {
+    if (!ready) return;
+    drawContentsLinks(pagesRef.current, contentsLinks, (n) => goToPageRef.current(n));
+  }, [ready, contentsLinks]);
+
+  // TOC-4 "Link to page…" on a selection: a hand-made contents link from the
+  // selected text (its trailing number, if any, is kept as the printed page).
+  const linkSelectionToPage = useCallback(
+    (targetPage: number) => {
+      const tb = toolbar;
+      if (!tb) return;
+      const text = tb.anchor.selectedText.replace(/\s+/g, " ").trim();
+      const parsed = parseContentsLine(text);
+      const rects = tb.anchor.rects;
+      const rect =
+        rects.length > 0
+          ? (() => {
+              const x0 = Math.min(...rects.map((r) => r.x));
+              const y0 = Math.min(...rects.map((r) => r.y));
+              const x1 = Math.max(...rects.map((r) => r.x + r.width));
+              const y1 = Math.max(...rects.map((r) => r.y + r.height));
+              return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+            })()
+          : undefined;
+      void wb.setContentsLink(sourceId, {
+        title: (parsed?.title ?? text).slice(0, 160),
+        onPage: tb.anchor.pageIndex + 1,
+        ...(parsed ? { printedPage: parsed.printed } : {}),
+        targetPage,
+        ...(rect ? { rect } : {}),
+      });
+      window.getSelection()?.removeAllRanges();
+      setToolbar(null);
+      setLivePreview(null);
+    },
+    [wb, sourceId, toolbar],
+  );
 
   useEffect(() => {
     if (!isPrimary || !registerCommands) return;
@@ -1566,6 +1616,7 @@ export function SourcePane({
           <SelectionToolbar
             toolbar={toolbar}
             onCommit={commitHighlight}
+            {...(docRef.current ? { onLinkToPage: linkSelectionToPage, pageCount } : {})}
             onDismiss={() => {
               setToolbar(null);
               // M13 (§1.2) dismissing the toolbar also clears the live preview.
