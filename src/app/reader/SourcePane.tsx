@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { buildSnapshotSrcdoc } from "./snapshotFrame";
 import { createPortal } from "react-dom";
 import {
   analyzePdfPage,
@@ -144,6 +145,11 @@ export function SourcePane({
   // sandboxed, network-free iframe; text can be read and copied there, but it
   // cannot be highlighted, quoted or searched with find.
   const [websiteHtml, setWebsiteHtml] = useState<string | null>(null);
+  // LIVE-0 (STAB-4): the frame's document, with every network reference removed.
+  const snapshotSrcdoc = useMemo(
+    () => (websiteHtml == null ? "" : buildSnapshotSrcdoc(sanitizeSnapshotHtml(websiteHtml))),
+    [websiteHtml],
+  );
 
   const source = wb.rawData().sources.find((s) => s.id === sourceId);
   const isWebsite = source?.kind === "website" || source?.type === "website";
@@ -1526,11 +1532,11 @@ export function SourcePane({
               no top-level navigation. The CSP <meta> comes first in the frame's
               document, so rendering loads nothing from the network (remote
               images in a saved page do not load; `data:` images and fonts do).
-              `<base target="_blank">` turns a plain link click into a popup,
-              which the sandbox blocks. A link with an explicit target="_self"
-              still navigates the frame to the live page when clicked (the CSP
-              does not restrict navigation); scripts stay off. Open question
-              for the owner (STAB PR); not covered by a test.
+              Before that, buildSnapshotSrcdoc (snapshotFrame.ts) removes every
+              reference that could load a resource (src, srcset, link, base,
+              url() in CSS, ...) because CI's Chromium fetched images before
+              the meta CSP applied, and it makes links inert (their address is
+              kept in a tooltip), so a click can never load the live page.
               sanitizeSnapshotHtml is cosmetic only; the frame is the security
               boundary. The frame fills the pane and scrolls itself (editor.css). */}
           {isWebsite && websiteHtml != null && (
@@ -1541,11 +1547,7 @@ export function SourcePane({
               sandbox=""
               referrerPolicy="no-referrer"
               style={styles.websiteSnapshot}
-              srcDoc={
-                `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">` +
-                `<base target="_blank">` +
-                sanitizeSnapshotHtml(websiteHtml)
-              }
+              srcDoc={snapshotSrcdoc}
             />
           )}
           {/* FEAT-002 (2.4b) the live rubber-band area-select box. Positioned

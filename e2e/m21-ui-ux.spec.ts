@@ -157,7 +157,18 @@ test.describe("M21 UI/UX priorities", () => {
 
     await hub.click({ button: "right" });
     await expect(page.getByTestId("ctx-hub-open")).toBeVisible();
+    const relId = await hub.getAttribute("data-relationship-id");
+    expect(relId).toBeTruthy();
     await page.getByTestId("ctx-hub-open").click();
-    await expect(page.getByTestId("view-files")).toHaveAttribute("aria-selected", "true");
+    // Owner decision B1 (31 Dec 2026): a hub's "Open" keeps docking its
+    // Connecting Page beside the map, as context-menu.spec.ts and
+    // concept-network.spec.ts already require; it does not switch to Files.
+    await expect(page.getByTestId("nodes-page-dock")).toBeVisible();
+    const explanatory = await page.evaluate(
+      (id) => window.__ito.relationshipExplanatoryPageId(id),
+      relId!,
+    );
+    expect(explanatory).toBeTruthy();
+    await expect(page.getByTestId("nodes-page-dock")).toHaveAttribute("data-page-id", explanatory!);
   });
 });

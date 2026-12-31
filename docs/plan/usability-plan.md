@@ -1160,6 +1160,23 @@ Append `date, item, what changed, why`.
   `ito-ctx-section-label` class (no theme file in scope). The spec imports
   `sample-math.pdf` second, because importing `sample-multicol.pdf` after
   `sample-3page.pdf` merges into the existing row (open question for the owner).
+- **2026-12-31, LIVE-0 (owner decision B1)** `e2e/m21-ui-ux.spec.ts` "applies the
+  same selection/action model to hubs": its last assertion expected a hub's
+  "Open" menu item to switch to Files. Two older passing specs
+  (`context-menu.spec.ts`, `concept-network.spec.ts`) require that it docks the
+  Connecting Page beside the map, which the product does. The owner chose
+  docking; the assertion now checks `nodes-page-dock` and its page id.
+- **2026-12-31, LIVE-0** `playwright.benchmark.config.ts` builds with
+  `VITE_ITO_TEST_API=1`. PR #19 gated `window.__ito` behind that flag and set it
+  only in `playwright.config.ts`, so the LaTeX benchmark could not read
+  `extractLatexAt` and failed at its first tier.
+- **2026-12-31, LIVE-0 (STAB-4 follow-up)** CI's Chromium fetched a snapshot's
+  images although the meta CSP was first in the frame. `buildSnapshotSrcdoc`
+  (`src/app/reader/snapshotFrame.ts`) now strips every resource reference
+  before the HTML reaches the frame and makes links inert (address kept as a
+  tooltip). This closes the `target="_self"` navigation question. The
+  `<base target="_blank">` from STAB-4 is gone: with no `href` left, it has
+  nothing to do.
 
 
 ---
@@ -1584,7 +1601,7 @@ Each row has a gate. No item starts while a gate it names is open.
 ### Decisions
 | ID | Decision | Blocks | Recommendation | Status |
 |---|---|---|---|---|
-| DEC-1 | PR #19: merge with 6 red e2e, fix tests first, or leave unmerged | baseline | Quarantine six (RU-0.5), then merge | **decided 2026-12-01: fix, then merge (STAB, A1)**; 3 of 6 fixed on `m22-stab-2`, 3 `m21-ui-ux` open with owner |
+| DEC-1 | PR #19: merge with 6 red e2e, fix tests first, or leave unmerged | baseline | Quarantine six (RU-0.5), then merge | **decided 2026-12-01: fix, then merge (STAB, A1)**; all six fixed: 3 by STAB-2, 3 `m21-ui-ux` by STAB-2 follow-ups and owner decision B1 (2026-12-31) |
 | DEC-2 | Governance: corrections commit, then `docs/plan/` layout, review protocol, `RD-n` rename | all | Yes | **approved 2026-11-16** |
 | DEC-3 | Tabs now or after Phase 2 (Q8); unified documents-tabs-layout (Q9) | 3B, RU-7, Moves 1 and 4 | Decide after Phase 2; build only the seam now | open |
 | DEC-4 | Connector workspace opens: endpoint pages + connector page, cited papers, or both | Move 4 recipes | Prototype both; lean pages-first | open |

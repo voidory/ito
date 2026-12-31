@@ -28,7 +28,9 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run build && npm run preview",
+    // The benchmark reads window.__ito.extractLatexAt, which a normal build no
+    // longer installs (PR #19 gated the test API), so opt in as the e2e build does.
+    command: "VITE_ITO_TEST_API=1 npm run build && npm run preview",
     url: "http://localhost:4173",
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
