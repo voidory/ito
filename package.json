@@ -10,11 +10,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "ITO_BASE=/ito/ tsc --noEmit && ITO_BASE=/ito/ vite build --outDir dist-pages",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:smoke": "playwright test -c playwright.pages.config.ts",
     "gen-fixtures": "node scripts/gen-fixtures.mjs",
     "gen-math-corpus": "node scripts/gen-math-corpus.mjs",
     "gen-tex-font-slots": "node scripts/gen-tex-font-slots.mjs",
