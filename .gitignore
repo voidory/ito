@@ -10,3 +10,4 @@ test-results
 # PNGs (ITO_WRITE_REALWORLD_REPORT=1). Only the base-render debug SVGs are
 # committed to keep the repo light; transform variants are reproduced on demand.
 src/science/skeleton/fixtures/realworld/debug/*__*.svg
+dist-pages

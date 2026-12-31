@@ -1,59 +1,61 @@
 # Working in this repo
 
-## Reader & app usability work is governed by a plan
+ito is a local-first research reader: import a paper, highlight it, write pages
+that quote it, find them again, back up. It runs as a static site on GitHub
+Pages (`voidory.github.io/ito`); data stays in the browser and the backup file
+is the sync. `docs/ARCHITECTURE.md` describes the code; read it before changing
+module responsibilities, and update it in the same commit when its maintenance
+contract applies. The Workbench is an observable store; do not add `bump()`
+plumbing in new code.
 
-Before changing the reader (`src/app/reader/`), shared UI primitives
-(`src/app/ui/`), the app shell menus (`src/app/App.tsx`), find, the sync badge,
-library seeding or reading-position persistence, read
-`docs/plan/usability-plan.md` and follow it.
+## Decisions (owner)
 
-Rules (full text in section 0 of that file):
+- 2026-12-01 STAB A1–A4: PR #19 lands through PR #20; map exception for STAB-2/3
+  only; drag membership changes only for categories drawn from their basin
+  (interim; D3 open); website snapshots render sandboxed with no network.
+- 2026-12-31 B1: a hub's "Open" docks its Connecting Page beside the map.
+- 2026-12-31 B2 (resolves D2): static site on GitHub Pages; the backup file is
+  the sync; Koofr sync, phone mode and the capture queue sit behind the Labs
+  switch (Settings), off by default.
+- 2026-12-31 B3: a fuzzy PDF identity match asks Replace or Keep both; exact
+  bytes and the same DOI/ISBN stay automatic.
+- 2026-12-31 B4: the live site is public, with the sample papers.
+- Still in force: RD-19 (the map is not redesigned or restyled outside an item
+  that says so); LaTeX and chemistry work (`src/science/`, `src/pdf/tex*`) is
+  paused unless asked.
 
-1. Implement items as specified, by ID (`RU-x.y`); one commit per item, message
-   prefixed with the ID.
-2. If reality differs from the plan, record it in the plan's Deviation log in the
-   same commit. Do not diverge silently.
-3. Locate code by symbol, not line number; check anything marked UNVERIFIED.
-4. Tests first: turn the item's `test.fixme` in `e2e/reader-usability.spec.ts`
-   into a real test.
-5. Keep `data-testid`s; add no new inline `style={{}}`; do not touch
-   `src/science/` or the synced data model unless the item says so.
-6. Update the tracker table in the plan when an item is done.
+## Parking rule
 
-`docs/ARCHITECTURE.md` (from PR #19) is the living architecture reference. Its
-maintenance contract applies: if a change alters module responsibilities, the data
-contract, `StorageAdapter`, the Workbench/React store contract, persistence/sync
-wiring or adds a cross-cutting gotcha, update it in the same commit. The
-Workbench is an observable store; do not reintroduce manual `bump()` plumbing
-in new code.
+When a product question comes up that the brief or plan does not answer: keep
+the existing behaviour, add one line to `docs/plan/parking-lot.md` (question,
+options, what you did), and carry on. Stop and ask only when a change would
+need the data model, `SCHEMA_VERSION`, the storage format, or an existing test
+assertion.
 
-LaTeX extraction (`src/science/`, `src/pdf/tex*`) is paused; do not work on it
-unless asked.
+## How work is done
 
-## The map (RD-19) and the STAB exception
-
-RD-19 still holds: the map/Nodes view is not touched while its redesign is
-pending. The one exception (STAB, owner assumption A2, 2026-12-01): STAB-2 may
-change `src/app/NodesCanvas.tsx` and `src/app/network.css`, and STAB-3 the two
-membership functions in `src/app/workbench.ts` (`syncNodeBasinMembership`,
-`placeNodeInSubjects`) plus one shared helper in `src/network/basin.ts` and its
-use in `src/network/scene.ts`, only as `docs/plan/STAB-handoff.md` specifies. It does
-not extend to other work. A drag changes a category's members only when the
-category is drawn from its basin (interim rule A3; the long-term model is open
-as review decision D3).
+- Plans and briefs: `docs/plan/` (usability plan, `STAB-handoff.md`,
+  `LIVE-handoff.md`). Work by item ID, one commit per item, prefixed with the ID.
+  Record any deviation in the usability plan's deviation log in the same commit.
+- Test first: each change starts with a test that fails before it.
+- Never use `force: true`, `test.fixme`, `test.skip`, `test.only`, longer
+  timeouts or added retries to get a test green. Fix it or report it.
+- UI changes need at least one Playwright assertion on real geometry; jsdom
+  cannot see layout.
+- CI is the oracle: report work as done only when the PR head's CI is green
+  (`unit`, `e2e`, `smoke`, `benchmark`).
+- Keep `data-testid`s; no new inline `style={{}}` beyond computed positions; no
+  new runtime dependencies without the owner.
+- Device-local state (Labs, backup reminder, sync config) lives in
+  `localStorage` behind typed stores with try/catch, never in the synced brain.
 
 ## Environment notes
 
-- Do not run `npx playwright install` in the cloud sandbox. The browser is at
-  `/opt/pw-browsers/chromium`. Export
+- Cloud sandbox: do not run `npx playwright install`. Export
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium` before running
-  e2e; both Playwright configs then launch it with `--no-sandbox` (STAB-1 / RU-0.2).
-  The benchmark config also accepts `ITO_CHROMIUM_PATH` as an alias. Unset, the
-  pinned browser is used, as in GitHub CI.
-- Failing browser tests are fixed or reported to the owner, never quarantined:
-  no `test.fixme`/`test.skip`/`test.only`, `force: true`, longer timeouts or
-  added retries to get a test green. RU-0.5 (quarantine) is dropped.
-- Current e2e state (2026-12-01, plan 1.1): 6 map/hub tests fail on
-  `m22-stabilise-baseline`. STAB-2 (`m22-stab-2`, pending) fixes three; the
-  three `m21-ui-ux.spec.ts` ones await an owner decision (plan deviation log).
-- Checks: `npm run typecheck`, `npx vitest run`.
+  Playwright; every config then launches it with `--no-sandbox`.
+- Checks: `npm run typecheck`, `npx vitest run`, `npx playwright test`,
+  `npm run test:smoke` (the Pages build under `/ito/`, UI only),
+  `npm run build:pages`.
+- Identity matcher dry run on a folder of PDFs:
+  `npx vite-node scripts/dev/identity-dryrun.ts <folder>`.

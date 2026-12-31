@@ -1,0 +1,48 @@
+name: Deploy to GitHub Pages
+
+# LIVE-1: builds the app with base /ito/ and publishes ONLY the built site
+# (dist-pages/) at https://voidory.github.io/ito/. The build has no test API
+# (VITE_ITO_TEST_API is not set). Your papers and notes never leave your
+# browser: the site is code plus the bundled sample papers.
+#
+# One-time setting (owner): Settings -> Pages -> Source: GitHub Actions.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build for Pages (base /ito/)
+        run: npm run build:pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

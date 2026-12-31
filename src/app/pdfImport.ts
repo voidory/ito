@@ -93,14 +93,14 @@ export async function readPdfMetadata(bytes: Uint8Array): Promise<PdfImportMetad
  * fingerprint engine can strip running headers per line. Never throws; returns
  * `[]` for a scanned PDF or when pdf.js text extraction is unavailable.
  */
-interface PdfLikeDoc {
+export interface PdfLikeDoc {
   numPages: number;
   getPage: (n: number) => Promise<{
     getTextContent: () => Promise<{ items: ReadonlyArray<{ str?: string; hasEOL?: boolean }> }>;
   }>;
 }
 
-async function extractPageTexts(doc: PdfLikeDoc): Promise<string[]> {
+export async function extractPageTexts(doc: PdfLikeDoc): Promise<string[]> {
   const out: string[] = [];
   const limit = Math.min(doc.numPages, 60);
   for (let p = 1; p <= limit; p++) {

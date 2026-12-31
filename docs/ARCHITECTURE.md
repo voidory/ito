@@ -181,14 +181,46 @@ Saved website snapshots are untrusted HTML. `SourcePane` renders them in
 `<iframe data-testid="website-snapshot" sandbox="" srcdoc=…>` whose document
 starts with a CSP meta (`default-src 'none'; img-src data:; style-src
 'unsafe-inline'; font-src data:`): no scripts, opaque origin, and no network
-while rendering, so remote images in saved pages do not load (D11). Known gap: a
-snapshot link with an explicit `target="_self"` still navigates the frame to the
-live page when the user clicks it (CSP does not restrict navigation).
+while rendering, so remote images in saved pages do not load (D11). Before the
+HTML reaches the frame, `buildSnapshotSrcdoc` (`reader/snapshotFrame.ts`) strips
+every resource reference (src, srcset, link, base, `url()` in CSS, embeds) and
+makes links inert (their address is kept as a tooltip), because a browser can
+issue requests before the meta CSP applies (seen in CI's Chromium, LIVE-0).
 The regex cleaners (`sanitizeSnapshotBytes` in `workbench.ts`,
 `sanitizeSnapshotHtml` in `reader/overlayShared.ts`) are cosmetic, **not** a
 security boundary; the import-time one shapes the stored bytes and
 `versionHash`. The reader's highlighting and anchoring do not reach snapshot
 text (they never did: `onMouseUp` anchors only inside PDF pages). **Do not move snapshot HTML back into the main document.**
+
+### 8.2 Device-local state, Labs, backups (LIVE-3/4)
+
+Small per-device state lives in `localStorage` behind typed modules with
+defaults and try/catch, never in the synced brain:
+
+- `src/app/labs.ts` (`ito.labs.v1`): the Labs switch (Settings). Off by
+  default, it hides Configure Sync / Publish / Refresh, the sync badge, the
+  Mobile item and the Captures tab and menu entry. Their code is unchanged;
+  specs that drive them call `enableLabs(page)` (`e2e/helpers.ts`).
+- `src/app/backupReminder.ts` (`ito.backup.v1`): when a backup was last saved
+  or restored and the revision count then. `BackupReminderBanner` shows in the
+  Library once 20 changes are unsaved or a change has waited 3 days; Later
+  snoozes a day. The backup file is the sync (owner decision B2), so Export
+  downloads `ito-backup-YYYY-MM-DD[-partial].ito.zip` (`.ito.json` without
+  PDFs) through `src/app/download.ts`.
+- `src/storage/syncConfigStore.ts`: the WebDAV endpoint (section 7; a Labs
+  feature).
+
+### 8.3 Import identity: ask before replacing (LIVE-5)
+
+Every PDF import funnels through `Workbench.reconcileOrAttachSource`, which runs
+`matchExistingSource` (`src/pdf/fingerprint.ts`) against existing sources. On a
+match it re-hydrates that source and **overwrites its stored PDF**. The fuzzy
+tiers (`textbook`, `revised-draft`) can match a different paper
+(`docs/plan/identity-dryrun.md`), so for them the Workbench calls the confirmer
+the UI registers with `setReplaceConfirmer` (`ReplaceConfirmDialog`: Replace or
+Keep both). With no confirmer the answer is Keep both. Exact bytes and the
+same DOI/ISBN stay automatic. Tests that drive an intended re-hydration set
+`wb.setReplaceConfirmer(async () => "replace")`.
 
 ## 9. Styling
 
@@ -201,14 +233,25 @@ transitions under `[data-suppress-motion="true"]` / reduced-motion.
 ## 10. Build, test, CI
 
 - Scripts: `npm run dev`, `npm run build` (= `tsc --noEmit && vite build`),
-  `npm run typecheck`, `npm test` (Vitest once), `npm run test:e2e` (Playwright).
+  `npm run build:pages` (base `/ito/`, out `dist-pages/`, no test API),
+  `npm run typecheck`, `npm test` (Vitest once), `npm run test:e2e` (Playwright),
+  `npm run test:smoke` (the core loop on the Pages build, UI only).
+- Deployment (LIVE-1): `vite.config.ts` reads the base from `ITO_BASE`
+  (default `/`); `.github/workflows/pages.yml` builds `dist-pages/` and deploys
+  it to `https://voidory.github.io/ito/` on every push to `main`. Assets
+  imported with `?url` (pdf.js worker, sample PDFs) follow the base; avoid
+  absolute `/...` URLs in app code.
 - Tests: ~120 unit test files (`src/**/*.test.ts`, jsdom, nothing mocked — they
   drive the REAL Workbench + `InMemoryStorageAdapter`) and 21 Playwright e2e
   spec files (`e2e/*.spec.ts`, real Chromium against the production build).
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` points both Playwright configs at a
   provided Chromium (cloud sandboxes); unset, CI's pinned browser is used.
-- CI (`.github/workflows/ci.yml`): a `unit` job (typecheck + full Vitest + build)
-  and an `e2e` job (Playwright chromium). Both must pass on PRs to `main`.
+- CI (`.github/workflows/ci.yml`): a `unit` job (typecheck + full Vitest + build),
+  an `e2e` job (Playwright chromium, test-API build) and a `smoke` job
+  (`e2e/core-loop.pages.ts` on the Pages build: import, highlight, write a
+  quoting page, reload, search, download a backup, restore it in a fresh
+  browser). The LaTeX benchmark (`latex-benchmark.yml`) also runs on PRs. All
+  must pass on PRs to `main`.
 
 > **e2e gotcha:** the library starts EMPTY (no auto-seed). Specs that need
 > documents must seed via `seedSampleLibrary(page)` in `e2e/helpers.ts` (clicks

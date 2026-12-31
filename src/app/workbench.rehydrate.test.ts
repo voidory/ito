@@ -84,6 +84,10 @@ describe("M12 FEAT-001 — slot re-hydration & highlight re-anchoring", () => {
   beforeEach(async () => {
     storage = new InMemoryStorageAdapter();
     wb = await Workbench.open(storage);
+    // LIVE-5 (B3): a fuzzy match now asks before re-hydrating. These scenarios
+    // are the intended re-hydrations (cover page, edition, revised draft), so
+    // the user answers Replace.
+    wb.setReplaceConfirmer(async () => "replace");
   });
 
   it("Test 1 — exact offload round-trip re-hydrates the same slot", async () => {

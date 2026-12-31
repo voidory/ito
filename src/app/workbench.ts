@@ -78,6 +78,8 @@ import {
   extractCanonicalId,
   extractDocStem,
   matchExistingSource,
+  type MatchDecision,
+  type MatchTier,
   parseDocStem,
 } from "../pdf/fingerprint";
 import {
@@ -690,6 +692,22 @@ export interface CommitRangeAnnotationInput {
  * in sync. Persistence failures are surfaced (never swallowed) and the draft
  * state is retained so nothing is lost.
  */
+/** LIVE-5: what the UI is told about a fuzzy identity match before replacing. */
+export interface FuzzyMatchPrompt {
+  readonly incomingTitle: string;
+  readonly existingSourceId: SourceId;
+  readonly existingTitle: string;
+  readonly tier: MatchTier;
+  readonly reason: string;
+}
+
+export type ReplaceConfirmer = (prompt: FuzzyMatchPrompt) => Promise<"replace" | "keep-both">;
+
+/** Fuzzy tiers can match a different paper; exact bytes and DOI/ISBN cannot. */
+export function isFuzzyTier(tier: MatchTier | undefined): boolean {
+  return tier === "textbook" || tier === "revised-draft";
+}
+
 export class Workbench {
   private data: BrainData;
   private openSourceIds: SourceId[] = [];
@@ -715,6 +733,8 @@ export class Workbench {
   private workspaceLayout: WorkspaceLayout = DEFAULT_WORKSPACE_LAYOUT;
   private activeCategoryScope: string | null = null;
   private saveError: SaveError | null = null;
+  /** LIVE-5: asks "replace or keep both?" for a fuzzy identity match (UI-set). */
+  private replaceConfirmer: ReplaceConfirmer | null = null;
   /**
    * Test-only: when > 0, the next N persist() calls throw AFTER applying the
    * in-memory change, exercising the real draft-retention + error path (R12)
@@ -1149,6 +1169,16 @@ export class Workbench {
    * paragraph move) so highlights survive a prepended cover page or a revised
    * draft. Pure/synchronous fingerprinting; one persist at the end.
    */
+  /**
+   * LIVE-5: the UI registers how to ask "replace or keep both?" for a fuzzy
+   * identity match. Returns the previous confirmer (tests restore it).
+   */
+  setReplaceConfirmer(confirmer: ReplaceConfirmer | null): ReplaceConfirmer | null {
+    const previous = this.replaceConfirmer;
+    this.replaceConfirmer = confirmer;
+    return previous;
+  }
+
   async reconcileOrAttachSource(params: {
     title: string;
     bytes: Uint8Array;
@@ -1179,6 +1209,7 @@ export class Workbench {
 
     // Find the first existing PDF source that the identity engine accepts.
     let matchIdx = -1;
+    let matchDecision: MatchDecision | null = null;
     for (let i = 0; i < this.data.sources.length; i++) {
       const cand = this.data.sources[i]!;
       if (cand.kind !== "pdf") continue;
@@ -1193,8 +1224,28 @@ export class Workbench {
       });
       if (decision.matched) {
         matchIdx = i;
+        matchDecision = decision;
         break;
       }
+    }
+
+    // LIVE-5 (owner decision B3): a FUZZY match (shared text, or a shared file
+    // stem) may be a different paper, and re-hydrating overwrites the existing
+    // source's stored PDF. Ask before replacing. Exact bytes and the same
+    // DOI/ISBN stay automatic. With no confirmer registered (headless callers),
+    // the safe answer is to keep both.
+    if (matchIdx >= 0 && matchDecision && isFuzzyTier(matchDecision.tier)) {
+      const existingSource = this.data.sources[matchIdx]!;
+      const answer = this.replaceConfirmer
+        ? await this.replaceConfirmer({
+            incomingTitle: params.title,
+            existingSourceId: existingSource.id,
+            existingTitle: existingSource.title,
+            tier: matchDecision.tier!,
+            reason: matchDecision.reason,
+          })
+        : "keep-both";
+      if (answer !== "replace") matchIdx = -1;
     }
 
     if (matchIdx < 0) {

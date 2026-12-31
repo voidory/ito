@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedSampleLibrary } from "./helpers";
+import { seedSampleLibrary, enableLabs } from "./helpers";
 
 /**
  * FEAT-003 (M4, §15, §16.1, A20, A21, H06) — Koofr publication round-trip,
@@ -20,6 +20,8 @@ import { seedSampleLibrary } from "./helpers";
  */
 
 async function bootLibrary(page: Page): Promise<void> {
+  // LIVE-4: sync and phone mode are Labs features.
+  await enableLabs(page);
   await page.goto("/");
   await expect(page.getByTestId("app-status")).toHaveAttribute("data-state", "ready", {
     timeout: 15_000,

@@ -999,7 +999,7 @@ Update in the same commit as the work. Status: `todo` / `doing` / `done` /
 | RU-0.2 Playwright browser env | | done (STAB-1) | 592aa60 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` works in both configs |
 | RU-0.3 CI path filter | | optional | | benchmark ~2 min; low value |
 | RU-0.4 Tracker spec | | todo | | |
-| RU-0.5 Quarantine 6 red e2e | | dropped (superseded by STAB-2) | | no quarantine; STAB-2 fixes 3, 3 `m21-ui-ux` open with owner |
+| RU-0.5 Quarantine 6 red e2e | | dropped (superseded by STAB-2) | | no quarantine; all six fixed (STAB-2, LIVE-0 with owner B1) |
 | RU-1.1 placeSurface | F3 | todo | | |
 | RU-1.2 useDismiss | F5 | todo | | |
 | RU-1.3 Toolbar layout | F3 | todo | | |
@@ -1010,7 +1010,7 @@ Update in the same commit as the work. Status: `todo` / `doing` / `done` /
 | RU-2.3 Navigation | F1 | todo | | spike span mapping first |
 | RU-2.4 Contract kept | F1 | todo | | |
 | RU-3.1 Reading position | F8 | todo | | |
-| RU-3.2 Sync badge | F6 | todo | | rewritten, about 1 day; phase 3A |
+| RU-3.2 Sync badge | F6 | dropped for now (LIVE-4) | | the badge is a Labs feature (B2), hidden by default; revisit if Koofr sync gets a transport |
 | RU-3.3 No seed | F11 | done (PR #19) | b9115ae | different design; fixtures still bundled (DEC-12) |
 | RU-3.4 Library navigation + title switcher | F15 | todo | | depends on RU-5.1a, RU-3.1 |
 | RU-3.5 Settings store + dialog | | todo | | before RU-2.1 finishes (accent flag) or stub flag |
@@ -1177,6 +1177,30 @@ Append `date, item, what changed, why`.
   tooltip). This closes the `target="_self"` navigation question. The
   `<base target="_blank">` from STAB-4 is gone: with no `href` left, it has
   nothing to do.
+- **2026-12-31, LIVE (owner decisions B1–B4)** D2 resolved by B2: static site on
+  GitHub Pages, the backup file is the sync, Koofr sync, phone mode and captures
+  behind Labs. F6 (sync badge) is hidden with the Labs features, so RU-3.2 is
+  dropped for now.
+- **2026-12-31, LIVE-2 finding** The Backup dialog's Export built the backup
+  but never saved a file; no backup could leave the browser. Every older test
+  read the bytes through `window.__ito`. Export now downloads the file
+  (`src/app/download.ts`); the core-loop smoke test, which runs without the
+  test API, caught it.
+- **2026-12-31, LIVE-3/LIVE-4** One commit for both: they share `App.tsx`.
+  `koofr-mobile-sync.spec.ts` and `library-delete-and-scroll.spec.ts` turn Labs
+  on through `enableLabs` (setup only). The Captures context-menu entry is
+  hidden with the tab. The reminder strip shows only in the Library with no
+  paper open (a calm moment), not "on closing a paper" as the brief also
+  allowed.
+- **2026-12-31, LIVE-5** The gate sits in `reconcileOrAttachSource`, the one
+  funnel for every import path, through a confirmer the UI registers; with none
+  registered the answer is Keep both. A folder import asks once per fuzzy
+  match, not in one batch dialog (parking lot). `workbench.rehydrate.test.ts`
+  and M13 Test 2 answer Replace up front (setup only). The existing sample
+  PDFs reproduce the bug, so no new fixture pair was generated.
+- **2026-12-31, LIVE-6** `pdfImport.ts` exports `extractPageTexts` so the dry
+  run uses the import path's own text extraction. Report:
+  `docs/plan/identity-dryrun.md`; thresholds unchanged (parking lot).
 
 
 ---
