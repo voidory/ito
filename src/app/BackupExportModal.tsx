@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Workbench } from "./workbench";
+import { backupFileName, saveBytes } from "./download";
 import { persistentStorageState, type PersistenceState } from "../storage/persistence";
 
 /**
@@ -37,9 +38,12 @@ const TARGETED_BADGE = "Targeted Backup (Partial - not a complete archival backu
 export function BackupExportModal({
   wb,
   onClose,
+  onExported,
 }: {
   wb: Workbench;
   onClose: () => void;
+  /** Called after a backup file has been handed to the browser (LIVE-3 reminder). */
+  onExported?: () => void;
 }): JSX.Element {
   const [checklist, setChecklist] = useState<BackupChecklist>({
     presentation: true,
@@ -51,6 +55,7 @@ export function BackupExportModal({
     backupMode: string;
     omissions: readonly string[];
     byteLength: number;
+    fileName: string;
   } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [persistence, setPersistence] = useState<PersistenceState | null>(null);
@@ -85,10 +90,16 @@ export function BackupExportModal({
     setExporting(true);
     try {
       const { manifest, bytes } = await wb.exportBackup(checklist);
+      // LIVE-2: save the backup as a file (before this, Export only counted bytes).
+      const mode = manifest.backupMode ?? "full";
+      const fileName = backupFileName(bytes, mode);
+      saveBytes(bytes, fileName, fileName.endsWith(".zip") ? "application/zip" : "application/json");
+      onExported?.();
       setResult({
         backupMode: manifest.backupMode ?? "full",
         omissions: manifest.omissions ?? [],
         byteLength: bytes.byteLength,
+        fileName,
       });
     } finally {
       setExporting(false);
@@ -180,7 +191,8 @@ export function BackupExportModal({
       {result && (
         <div data-testid="backup-export-result" data-backup-mode={result.backupMode} style={styles.result}>
           <span>
-            Exported {result.backupMode} backup ({result.byteLength} bytes).
+            Saved {result.fileName} ({formatSize(result.byteLength)}). Keep it somewhere
+            outside this browser, such as your Koofr folder.
           </span>
           {result.omissions.length > 0 && (
             <span data-testid="backup-export-omissions">
@@ -263,3 +275,9 @@ const styles: Record<string, React.CSSProperties> = {
   actions: { display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "0.75rem" },
   result: { marginTop: "0.75rem", fontSize: "0.85rem", color: "#333" },
 };
+
+/** A byte count in KB or MB for the export result line. */
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

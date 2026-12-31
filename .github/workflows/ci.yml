@@ -46,3 +46,21 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Playwright e2e tests
         run: npm run test:e2e
+
+  # LIVE-2: the core loop on the build GitHub Pages serves (base /ito/, no test
+  # API), driven through the UI only: import, highlight, write a quoting page,
+  # reload, search, download a backup, restore it in a fresh browser.
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright chromium
+        run: npx playwright install --with-deps chromium
+      - name: Core-loop smoke test (Pages build)
+        run: npm run test:smoke
+
